@@ -93,6 +93,9 @@ textarea{min-height:220px;resize:vertical;line-height:1.55}
 #live .lv.me b{color:var(--white)}
 #stage{flex:1;overflow-y:auto;overflow-x:hidden;position:relative}
 #cv{display:block}
+#raceFlash{position:fixed;left:50%;top:120px;transform:translateX(-50%);z-index:6;background:var(--pink);color:#fff;font-weight:800;font-size:clamp(16px,3.6vw,26px);padding:10px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(232,113,134,.45);white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;animation:flash 2.4s ease-out forwards;pointer-events:none}
+body.chat-side #raceFlash{left:calc(50% - 150px)}
+@keyframes flash{0%{transform:translateX(-50%) scale(1.5);opacity:0}12%{transform:translateX(-50%) scale(1);opacity:1}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-10px)}}
 #countdown{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;z-index:5}
 #cdNum{font-weight:900;font-size:min(42vw,260px);color:var(--pink);text-shadow:0 0 0 #fff,3px 3px 0 #fff,-3px -3px 0 #fff,3px -3px 0 #fff,-3px 3px 0 #fff;line-height:1}
 #cdNum.pop{animation:pop .9s ease-out}
@@ -324,7 +327,7 @@ body.chat-side #host.wrap{max-width:none}
     </div>
     <div id="live"></div>
   </div>
-  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="stage"><canvas id="cv"></canvas><div id="raceFlash" class="hidden"></div></div>
 </section>
 
 <!-- GIFT BOX GAME -->
@@ -395,6 +398,9 @@ const ADMIN_HASH = '660e7a202a7aa79f8fa820cf1233a48e12e7d8e7224c29d0adde324d954d
 const BASE = 'hoesik-race/v1/';
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const HZ = 30;
+const FALL_PROB = 0.10;   // 경마: 넘어질 확률 (말마다)
+const FALL_SEC = 2.2;     // 넘어져서 멈춰 있는 시간(초)
+const RAGE_SEC = 3.2;     // 일어난 뒤 분노의 질주 시간(초)
 const GAMES = {race:{icon:'🏇', name:'경마 게임'}, box:{icon:'🎁', name:'선물상자'}};
 const LETTERS = [
   '이 편지는 송년회에서 시작되어… 받는 분은 내년에 칼퇴가 늘어납니다 🍀',
@@ -447,6 +453,8 @@ function simulate(n, seed){
     const s = base*(0.92+0.16*rnd());
     R.push({pos:0, spd:s*0.5, target:s, form:0.94+0.12*rnd(), phase:Math.floor(rnd()*HZ), ev:0, evEnd:0, fin:null});
   }
+  // 꽈당: 말마다 FALL_PROB 확률로 경주 중간(20~85% 지점) 어딘가에서 넘어짐
+  for(const r of R){ const f = rnd(), at = 0.2 + rnd()*0.65; r.fallAt = f < FALL_PROB ? at : 9; }
   const pos = R.map(()=>[0]);
   const events = R.map(()=>[]);
   let tick = 0, tailUntil = 0;
@@ -459,7 +467,17 @@ function simulate(n, seed){
       const r = R[i];
       if(r.fin !== null){ r.spd *= 0.95; r.pos = Math.min(r.pos + r.spd/HZ, 1.07); pos[i].push(r.pos); continue; }
       allDone = false;
+      if(r.ev === 3 && tick >= r.evEnd){
+        // 일어나서 분노의 질주!
+        r.ev = 1; r.evEnd = tick + Math.floor(HZ*RAGE_SEC); r.spd = base*0.8;
+        events[i].push([tick, r.evEnd, 1]);
+      }
       if(r.ev && tick >= r.evEnd) r.ev = 0;
+      if(r.pos >= r.fallAt){
+        r.fallAt = 9; r.ev = 3; r.evEnd = tick + Math.floor(HZ*FALL_SEC); r.spd = 0;
+        events[i].push([tick, r.evEnd, 3]);
+      }
+      if(r.ev === 3){ r.spd = 0; pos[i].push(r.pos); continue; }
       if((tick + r.phase) % HZ === 0){
         let m = 0.72 + 0.56*rnd();
         if(r.pos > 0.65) m += (rnd()-0.45)*0.5;
@@ -1001,7 +1019,7 @@ function posAt(i, tk){
   if(k >= a.length-1) return a[a.length-1];
   return a[k] + (a[k+1]-a[k])*(tk-k);
 }
-function evAt(i, tk){ for(const e of sim.events[i]) if(tk>=e[0] && tk<e[1]) return e[2]; return 0; }
+function evAt(i, tk){ let best = null; for(const e of sim.events[i]) if(tk>=e[0] && tk<e[1] && (!best || e[2] > best[2])) best = e; return best; }
 function rankingAt(t){
   const n = state.names.length, tk = t*HZ;
   const idx = []; for(let i=0;i<n;i++) idx.push(i);
@@ -1029,12 +1047,17 @@ function fitName(s, maxW){
 }
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 
-function drawHorse(x, y, h, i, phase, ev){
+function drawHorse(x, y, h, i, phase, ev, fallK){
   const s = h/24;
   ctx.save();
   ctx.translate(x, y + Math.abs(Math.sin(phase))*-1.4*s + 2*s);
   ctx.scale(s, s);
   if(ev === 2) ctx.rotate(Math.sin(phase*2)*0.12);
+  if(ev === 3){
+    // 앞으로 고꾸라졌다가(0~20%) 누워 있다가 마지막 20%에 다시 일어남
+    const k = fallK < 0.2 ? fallK/0.2 : fallK > 0.8 ? (1-fallK)/0.2 : 1;
+    ctx.translate(-14, 6); ctx.rotate(k*1.35 + (fallK<0.2 ? 0 : Math.sin(fallK*40)*0.04)); ctx.translate(14, -6);
+  }
   const coat = COAT[i % COAT.length], dark = '#24160c', silk = SILK[i % SILK.length], silk2 = SILK[(i*2+1) % SILK.length];
   ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.lineCap = 'round';
   for(const [lx,off] of [[-24,0],[-21,Math.PI],[-9,Math.PI*0.5],[-6,Math.PI*1.5]]){
@@ -1102,12 +1125,19 @@ function draw(t){
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(label, tl + 6, y + 0.5);
     }
-    const ev = t > 0 ? evAt(i, tk) : 0;
-    drawHorse(x, y, laneH, i, p*190 + i, ev);
+    const e = t > 0 ? evAt(i, tk) : null, ev = e ? e[2] : 0;
+    const fallK = ev === 3 ? (tk - e[0]) / (e[1] - e[0]) : 0;
+    drawHorse(x, y, laneH, i, p*190 + i, ev, fallK);
     if(ev){
-      ctx.font = Math.round(laneH*0.62)+'px sans-serif'; ctx.textAlign = 'center';
+      ctx.font = Math.round(laneH*0.62)+'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if(ev === 1) ctx.fillText('🔥', x - horseLen*0.55, y - laneH*0.42);
-      else ctx.fillText('💫', x - laneH*0.2, y - laneH*0.35);
+      else if(ev === 2) ctx.fillText('💫', x - laneH*0.2, y - laneH*0.35);
+      else {
+        ctx.font = Math.round(laneH*0.85)+'px sans-serif';
+        ctx.fillText(fallK < 0.35 ? '💥' : '🤕', x - horseLen*0.35, y - laneH*0.15);
+        ctx.font = '800 '+Math.max(10, Math.round(laneH*0.5))+'px Paperlogy,"Noto Sans KR",sans-serif';
+        ctx.fillStyle = C.pink; ctx.fillText('꽈당!', x + laneH*0.9, y);
+      }
     }
   }
   ctx.restore();
@@ -1139,6 +1169,21 @@ function draw(t){
   }
 }
 
+let fallSeen = {};
+function announceFalls(t){
+  const tk = t*HZ;
+  for(let i=0;i<sim.events.length;i++) for(const e of sim.events[i]){
+    if(e[2] !== 3) continue;
+    const key = simKey+':'+i+':'+e[0];
+    if(fallSeen[key] || tk < e[0]) continue;
+    fallSeen[key] = 1;
+    if(tk - e[0] > HZ*1.0) continue;            // 늦게 들어온 화면에서는 지난 일은 생략
+    const f = $('#raceFlash');
+    f.textContent = '💥 꽈당! ' + state.names[i] + ' 넘어졌어요!';
+    f.classList.remove('hidden'); f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
+    clearTimeout(f._t); f._t = setTimeout(()=>f.classList.add('hidden'), 2400);
+  }
+}
 function updateLive(t){
   const order = t > 0 ? rankingAt(t) : [];
   const box = $('#live'); box.innerHTML = '';
@@ -1174,7 +1219,7 @@ function frame(){
     }
   }
   const nowMs = performance.now();
-  if(nowMs - lastLive > 250){ lastLive = nowMs; updateLive(t); }
+  if(nowMs - lastLive > 250){ lastLive = nowMs; updateLive(t); announceFalls(t); }
   const Wn = Math.min(state.winners, state.names.length);
   const resAt = sim.fin[sim.order[Wn-1]] + 2.0;
   if(t >= resAt && resultsShownFor !== simKey){
