@@ -1498,7 +1498,7 @@ function announceFalls(t){
     fallSeen[key] = 1;
     if(tk - e[0] > HZ*1.0) continue;            // 늦게 들어온 화면에서는 지난 일은 생략
     const f = $('#raceFlash');
-    if(e[2] === 4){ f.textContent = '🔄 역주행! ' + state.names[i] + ' 거꾸로 달려요!'; sfx.rev(); }
+    if(e[2] === 4){ f.textContent = '🔄 역주행! ' + state.names[i] + ' 거꾸로 달려요!'; sfx.rev(); sfx.neigh(0.5); }
     else { f.textContent = '💥 꽈당! ' + state.names[i] + ' 넘어졌어요!'; sfx.bonk(); }
     f.classList.remove('hidden'); f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
     clearTimeout(f._t); f._t = setTimeout(()=>f.classList.add('hidden'), 2400);
@@ -1527,7 +1527,7 @@ function frame(){
   let cdTxt = '';
   if(tReal < -3) cdTxt = 'wait'; else if(tReal < 0) cdTxt = String(Math.ceil(-tReal)); else if(tReal < 0.9) cdTxt = 'GO';
   if(cdTxt !== lastCd){
-    if(/^[123]$/.test(cdTxt)) sfx.tick(); else if(cdTxt === 'GO'){ sfx.gun(); }
+    if(/^[123]$/.test(cdTxt)) sfx.tick(); else if(cdTxt === 'GO'){ sfx.gun(); sfx.neigh(0.35); }
     lastCd = cdTxt;
     if(!cdTxt) cd.classList.add('hidden');
     else {
@@ -1545,7 +1545,7 @@ function frame(){
   const Wn = Math.min(state.winners, state.names.length);
   const resAt = sim.fin[sim.order[Wn-1]] + 2.0/sim.k;
   // 소리: 경주 중 BGM, 상품 당첨 말이 들어올 때마다 딩!
-  if(tReal >= 0 && t < resAt) bgmStart(); else bgmStop();
+  if(tReal >= 0 && t < resAt) bgmStart('race'); else bgmStop();
   for(let r=0;r<Wn;r++){ const f = sim.fin[sim.order[r]], key = simKey+':f'+r; if(t >= f && !raceSnd[key]){ raceSnd[key] = 1; if(t - f < 0.6) sfx.ding(); } }
   if(t >= resAt && !raceSnd[simKey+':res']){ raceSnd[simKey+':res'] = 1; if(t - resAt < 1) sfx.fanfare(); }
   if(t >= resAt && resultsShownFor !== simKey){
@@ -1734,12 +1734,12 @@ function tone(f, at, dur, type, vol, f2){
   o.connect(g); g.connect(SND.master); o.start(t); o.stop(t + dur + 0.05);
 }
 let noiseBuf = null;
-function noise(at, dur, vol, hp){
+function noise(at, dur, vol, hp, ftype){
   if(!sndOk()) return;
   const c = SND.ctx, t = c.currentTime + (at||0);
   if(!noiseBuf){ noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1; }
   const src = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter();
-  src.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hp || 1000;
+  src.buffer = noiseBuf; f.type = ftype || 'highpass'; f.frequency.value = hp || 1000;
   g.gain.setValueAtTime(vol||0.1, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f); f.connect(g); g.connect(SND.master); src.start(t); src.stop(t + dur + 0.05);
 }
@@ -1750,6 +1750,22 @@ const sfx = {
   pop(){ const n = performance.now(); if(n - SND.lastPop < 70) return; SND.lastPop = n; noise(0, 0.07, 0.18, 2500); tone(520, 0, 0.12, 'triangle', 0.14, 1040); },
   bonk(){ tone(320, 0, 0.28, 'square', 0.14, 70); noise(0, 0.12, 0.2, 400); tone(1800, 0.12, 0.08, 'triangle', 0.05); tone(2100, 0.2, 0.08, 'triangle', 0.05); },
   rev(){ tone(1400, 0, 0.5, 'square', 0.08, 300); tone(300, 0.5, 0.5, 'square', 0.08, 1400); noise(0, 0.2, 0.05, 3000); },
+  hoof(at, v){ noise(at, 0.05, 0.22*(v||1), 700, 'lowpass'); tone(140, at, 0.07, 'triangle', 0.16*(v||1), 55); },
+  neigh(at){
+    if(!sndOk()) return;
+    const c = SND.ctx, t = c.currentTime + (at||0), d = 1.15;
+    const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), bp = c.createBiquadFilter(), bp2 = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(1150, t + 0.18); o.frequency.linearRampToValueAtTime(980, t + 0.5); o.frequency.linearRampToValueAtTime(620, t + d);
+    lfo.type = 'sine'; lfo.frequency.setValueAtTime(16, t); lfo.frequency.linearRampToValueAtTime(24, t + d);
+    lg.gain.setValueAtTime(40, t); lg.gain.linearRampToValueAtTime(120, t + d);
+    lfo.connect(lg); lg.connect(o.frequency);
+    bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 3; bp2.type = 'bandpass'; bp2.frequency.value = 2600; bp2.Q.value = 4;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.06); g.gain.setValueAtTime(0.32, t + d*0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(bp); o.connect(bp2); bp.connect(g); bp2.connect(g); g.connect(SND.master);
+    o.start(t); lfo.start(t); o.stop(t + d + 0.05); lfo.stop(t + d + 0.05);
+    noise(t - c.currentTime + d*0.75, 0.35, 0.05, 900, 'bandpass');   // 푸르르 콧바람
+  },
   ding(){ tone(1568, 0, 0.18, 'triangle', 0.14); tone(2093, 0.07, 0.3, 'triangle', 0.11); },
   tada(){ [67,72,76,79].forEach((m,i)=>tone(midi(m), i*0.09, 0.16, 'square', 0.09)); [72,76,79,84].forEach(m=>tone(midi(m), 0.38, 0.9, 'triangle', 0.08)); noise(0.38, 0.5, 0.08, 5000); },
   wahwah(){ [[67,66],[66,65],[65,64],[64,59]].forEach(([a,b],i)=>tone(midi(a-12), 0.35 + i*0.42, i===3 ? 0.9 : 0.38, 'sawtooth', 0.07, midi(b-12))); },
@@ -1768,7 +1784,7 @@ const sfx = {
 // BGM: 경쾌한 4마디 반복 (C-Am-F-G), 150bpm
 const BGM_CH = [[48,52,55],[45,48,52],[41,45,48],[43,47,50]];
 const BGM_MEL = [[72,0,76,79,0,76,74,72],[72,0,69,72,0,76,74,0],[69,0,72,77,0,76,72,0],[71,0,74,79,77,76,74,71]];
-function bgmStart(){ if(SND.bgmOn) return; SND.bgmOn = true; SND.bgmStep = 0; SND.bgmNext = 0; clearInterval(SND.bgmT); SND.bgmT = setInterval(bgmTick, 60); }
+function bgmStart(mode){ mode = mode || 'box'; if(SND.bgmOn && SND.bgmMode === mode) return; SND.bgmMode = mode; SND.bgmOn = true; SND.bgmStep = 0; SND.bgmNext = 0; clearInterval(SND.bgmT); SND.bgmT = setInterval(bgmTick, 60); }
 function bgmStop(){ SND.bgmOn = false; clearInterval(SND.bgmT); SND.bgmT = null; }
 function bgmTick(){
   if(!sndOk()){ SND.bgmNext = 0; return; }
@@ -1780,6 +1796,11 @@ function bgmTick(){
     if(b % 2) for(const m of ch) tone(midi(m+12), at, e8*0.5, 'square', 0.018);
     const mel = BGM_MEL[bar][b]; if(mel) tone(midi(mel), at, e8*0.85, 'square', 0.035);
     if(b % 2 === 0) noise(at, 0.03, 0.025, 7000);
+    if(SND.bgmMode === 'race' && b % 2 === 0){
+      // 드그닥 드그닥: 네 박자 중 세 번 빠르게 + 쉼
+      sfx.hoof(at, 0.8); sfx.hoof(at + e8*0.38, 0.6); sfx.hoof(at + e8*0.76, 1.0);
+    }
+    if(SND.bgmMode === 'race' && st > 0 && st % 64 === 0) sfx.neigh(at);
     SND.bgmNext += e8; SND.bgmStep++;
   }
 }
