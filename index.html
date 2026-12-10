@@ -1,0 +1,778 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>회식 경마 추첨</title>
+<meta name="theme-color" content="#0f1a14">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#0f1a14; --panel:#16251c; --panel2:#1e3427; --line:#2c4636; --text:#eef5ef; --muted:#9db5a5;
+  --accent:#ffd23f; --accent2:#ff6b3d; --ok:#4ade80; --bad:#f87171;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Noto Sans KR',system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+body{min-height:100dvh}
+.hidden{display:none!important}
+.wrap{max-width:720px;margin:0 auto;padding:16px 16px 48px}
+h1.logo{font-family:'Black Han Sans',sans-serif;font-weight:400;font-size:clamp(36px,10vw,60px);line-height:1.05;margin:28px 0 8px;letter-spacing:-.5px}
+h1.logo span{color:var(--accent)}
+.sub{color:var(--muted);margin:0 0 28px;line-height:1.6}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 12px;color:var(--muted);font-weight:700}
+.btn{appearance:none;border:1px solid var(--line);border-radius:12px;padding:13px 18px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;background:var(--panel2);color:var(--text);transition:transform .08s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);color:#1a1300;border-color:transparent}
+.btn.go{background:var(--accent2);color:#fff;border-color:transparent;font-size:22px;padding:18px;font-family:'Black Han Sans',sans-serif;font-weight:400;letter-spacing:1px}
+.btn.small{padding:8px 12px;font-size:14px;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.block{width:100%}
+.row{display:flex;gap:10px;align-items:center}
+.row.wrapr{flex-wrap:wrap}
+label.lbl{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+input[type=text],input[type=number],textarea{width:100%;background:#0b130e;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:16px}
+input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+textarea{min-height:240px;resize:vertical;line-height:1.55}
+.code{font-family:'Black Han Sans',sans-serif;font-size:44px;letter-spacing:6px;color:var(--accent);line-height:1}
+.muted{color:var(--muted)}
+.tiny{font-size:12px}
+.link{word-break:break-all;font-size:14px;background:#0b130e;border:1px dashed var(--line);border-radius:10px;padding:10px;margin:10px 0}
+.qr{background:#fff;padding:10px;border-radius:12px;display:inline-block;cursor:zoom-in;line-height:0}
+.qr img,.qr canvas{display:block}
+.hostgrid{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center}
+@media (max-width:520px){.hostgrid{grid-template-columns:1fr}.hostgrid .qr{justify-self:center}}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.dot.on{background:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 12px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:15px;cursor:pointer;user-select:none}
+.chip.me{background:var(--accent);color:#1a1300;border-color:transparent;font-weight:700}
+.waiting{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:700}
+.horseanim{font-size:30px;animation:bob .6s infinite alternate ease-in-out}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-5px)}}
+.err{color:var(--bad);font-size:14px;margin-top:8px}
+
+/* race */
+#race{position:fixed;inset:0;display:flex;flex-direction:column;background:#0b130e}
+#raceHead{padding:10px 12px 8px;border-bottom:1px solid var(--line);background:var(--panel)}
+#raceTitle{font-family:'Black Han Sans',sans-serif;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#live{display:flex;gap:6px;overflow-x:auto;margin-top:8px;scrollbar-width:none;min-height:30px}
+#live::-webkit-scrollbar{display:none}
+#live .lv{flex:none;font-size:13px;padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
+#live .lv b{color:var(--accent);margin-right:4px}
+#live .lv.me{background:var(--accent);color:#1a1300}
+#live .lv.me b{color:#1a1300}
+#stage{flex:1;overflow-y:auto;overflow-x:hidden;position:relative}
+#cv{display:block}
+#countdown{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;z-index:5}
+#cdNum{font-family:'Black Han Sans',sans-serif;font-size:min(42vw,260px);color:var(--accent);text-shadow:0 8px 40px rgba(0,0,0,.6),0 0 2px #000;line-height:1}
+#cdNum.pop{animation:pop .9s ease-out}
+@keyframes pop{0%{transform:scale(1.6);opacity:0}25%{transform:scale(1);opacity:1}100%{transform:scale(.9);opacity:.85}}
+#cdSub{font-size:18px;font-weight:700;background:rgba(0,0,0,.55);padding:8px 16px;border-radius:999px;margin-top:10px}
+#results{position:fixed;inset:0;background:rgba(5,10,7,.78);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:10;display:flex;align-items:center;justify-content:center;padding:16px}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:11}
+.resbox{width:100%;max-width:460px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px 18px 18px;box-shadow:0 20px 60px rgba(0,0,0,.5);max-height:calc(100dvh - 32px);overflow:auto}
+.resbox h2{font-family:'Black Han Sans',sans-serif;font-weight:400;font-size:30px;text-align:center;margin:0 0 4px}
+.resbox .cap{text-align:center;color:var(--muted);margin:0 0 16px;font-size:14px}
+.rk{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--panel2);margin-bottom:8px;opacity:0;transform:translateY(10px);animation:rin .5s forwards}
+.rk .m{font-size:28px;width:38px;text-align:center;flex:none}
+.rk .n{font-size:20px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rk .t{font-size:12px;color:var(--muted);flex:none}
+.rk.r1{background:linear-gradient(90deg,#6b5310,#2b2510);border:1px solid #c9a227}
+.rk.me{outline:2px solid var(--accent)}
+@keyframes rin{to{opacity:1;transform:none}}
+.resbtns{display:grid;gap:8px;margin-top:14px}
+#qrModal{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:20;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;cursor:zoom-out;padding:16px}
+#qrBig{background:#fff;padding:18px;border-radius:16px;line-height:0}
+#qrBig img,#qrBig canvas{width:min(70vmin,520px)!important;height:auto!important}
+#qrModal .code{font-size:56px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tab{flex:1;appearance:none;font:inherit;font-weight:700;font-size:15px;padding:12px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer}
+.tab.on{background:var(--panel2);color:var(--text);border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.tab:disabled{opacity:.55;cursor:not-allowed}
+.rk .p{font-size:14px;font-weight:900;color:#1a1300;background:var(--accent);padding:4px 10px;border-radius:999px;flex:none;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:30}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<section id="home" class="wrap hidden">
+  <h1 class="logo">🏇 회식 <span>경마</span><br>추첨 대회</h1>
+  <p class="sub">방장이 명단을 넣고 출발을 누르면<br>접속한 모두의 화면에서 같은 경주가 동시에 펼쳐집니다.</p>
+  <div class="card">
+    <h2>참가하기</h2>
+    <div class="row">
+      <input id="joinCode" type="text" placeholder="방 코드 (예: K7P2Q)" maxlength="8" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase">
+      <button class="btn primary" id="joinBtn">입장</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>방장이신가요?</h2>
+    <button class="btn block" id="createBtn">🏁 새 경마장 만들기</button>
+  </div>
+</section>
+
+<!-- HOST SETUP -->
+<section id="host" class="wrap hidden">
+  <div class="row" style="justify-content:space-between;margin:8px 0 14px">
+    <div style="font-family:'Black Han Sans';font-size:22px">🏇 방장 화면</div>
+    <span class="pill"><span class="dot" id="hDot"></span><span id="hNet">연결 중…</span></span>
+  </div>
+  <div class="card hostgrid">
+    <div>
+      <div class="muted tiny">방 코드</div>
+      <div class="code" id="hCode">-----</div>
+      <div class="link" id="hLink"></div>
+      <div class="row wrapr">
+        <button class="btn small" id="copyBtn">🔗 링크 복사</button>
+        <button class="btn small" id="qrBtn">🔍 QR 크게</button>
+        <span class="pill">👀 접속 <b id="hViewers" style="color:var(--text)">0</b>명</span>
+      </div>
+    </div>
+    <div class="qr" id="hQr" title="클릭하면 크게 보여요"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" type="button">1. 경마 게임</button>
+    <button class="tab" type="button" disabled title="곧 추가될 예정">2. 랜덤 박스 <span class="tiny">(준비 중)</span></button>
+  </div>
+  <div class="card">
+    <h2>대회 설정</h2>
+    <label class="lbl" for="hTitle">대회 이름</label>
+    <input id="hTitle" type="text" maxlength="40" value="송년 회식 경마 대회">
+    <label class="lbl" for="hNames">참가자 명단 — 한 줄에 한 명 (쉼표로 구분해도 돼요)</label>
+    <textarea id="hNames" placeholder="홍길동&#10;김철수&#10;이영희&#10;..."></textarea>
+    <div class="row" style="justify-content:space-between;margin-top:8px">
+      <span class="muted tiny">총 <b id="hCount" style="color:var(--text)">0</b>명 · 같은 이름은 자동으로 번호가 붙어요</span>
+      <button class="btn small" id="sampleBtn">예시 넣기</button>
+    </div>
+    <label class="lbl" for="hPrizes">상품 — 1등부터 순서대로, 쉼표로 구분 (개수만큼 당첨)</label>
+    <input id="hPrizes" type="text" maxlength="300" value="5만원, 5만원, 3만원, 1만원, 1만원">
+    <div class="muted tiny" style="margin-top:6px" id="hPrizePreview"></div>
+  </div>
+
+  <button class="btn go block" id="startBtn">🏁 출발!</button>
+  <div class="err hidden" id="hErr"></div>
+  <p class="muted tiny" style="margin-top:14px;line-height:1.6">· 출발을 누르면 3초 카운트다운 후 모두의 화면에서 동시에 경주가 시작됩니다.<br>· 결과는 출발 순간 정해지고 모든 화면에 똑같이 나옵니다.<br>· 이 방장 화면 주소는 공유하지 마세요. 참가자에게는 위 링크/QR만 알려주세요.</p>
+</section>
+
+<!-- VIEWER LOBBY -->
+<section id="lobby" class="wrap hidden">
+  <div class="row" style="justify-content:space-between;margin:8px 0 6px">
+    <span class="pill">방 코드 <b id="vCode" style="color:var(--accent)"></b></span>
+    <span class="pill"><span class="dot" id="vDot"></span><span id="vNet">연결 중…</span></span>
+  </div>
+  <h1 class="logo" id="vTitle" style="font-size:clamp(28px,8vw,44px)">회식 경마 대회</h1>
+  <div class="card">
+    <div class="waiting"><span class="horseanim">🏇</span><span id="vWait">방장이 명단을 준비하고 있어요…</span></div>
+    <div id="vPrizes" style="margin-top:12px;font-weight:700;color:var(--accent);line-height:1.6"></div>
+    <p class="muted tiny" style="margin:10px 0 0">방장이 출발을 누르면 이 화면에서 자동으로 경주가 시작됩니다. 화면을 켜 두세요!</p>
+  </div>
+  <div class="card" id="vListCard">
+    <h2>내 이름을 눌러 두면 경주 중에 내 말이 노랗게 표시돼요</h2>
+    <div class="chips" id="vChips"></div>
+  </div>
+</section>
+
+<!-- RACE -->
+<section id="race" class="hidden">
+  <div id="raceHead">
+    <div class="row" style="justify-content:space-between">
+      <div id="raceTitle">회식 경마 대회</div>
+      <span class="pill" id="myRank" style="display:none"></span>
+    </div>
+    <div id="live"></div>
+  </div>
+  <div id="stage"><canvas id="cv"></canvas></div>
+</section>
+
+<div id="countdown" class="hidden"><div id="cdNum">3</div><div id="cdSub">곧 출발합니다</div></div>
+
+<div id="results" class="hidden">
+  <div class="resbox">
+    <h2>🏆 결과 발표</h2>
+    <p class="cap" id="resCap">상품권 당첨을 축하합니다!</p>
+    <div id="resList"></div>
+    <div class="resbtns" id="resHost">
+      <button class="btn primary" id="againBtn">🔁 같은 명단으로 다시</button>
+      <button class="btn" id="removeBtn">➖ 당첨자 빼고 명단으로</button>
+      <button class="btn" id="editBtn">✏️ 명단 수정하기</button>
+    </div>
+    <div class="resbtns" id="resViewer">
+      <button class="btn" id="closeResBtn">경주 화면 다시 보기</button>
+    </div>
+  </div>
+</div>
+<canvas id="confetti" class="hidden"></canvas>
+
+<div id="qrModal" class="hidden"><div id="qrBig"></div><div class="code" id="qrCode"></div><div class="muted">화면을 누르면 닫혀요</div></div>
+
+<script>
+'use strict';
+/* ---------------- utils ---------------- */
+const $ = s => document.querySelector(s);
+const BASE = 'hoesik-race/v1/';
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const HZ = 30;
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+function rand32(){ try{ return crypto.getRandomValues(new Uint32Array(1))[0]; }catch(e){ return (Math.random()*4294967296)>>>0; } }
+function genCode(){ let s=''; for(let i=0;i<5;i++) s+=CODE_CHARS[rand32()%CODE_CHARS.length]; return s; }
+function toast(msg){ const d=document.createElement('div'); d.className='toast'; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(),1800); }
+function show(id){ for(const s of ['home','host','lobby','race']) $('#'+s).classList.toggle('hidden', s!==id); }
+
+function parseNames(text){
+  const raw = text.split(/[\n,]+/).map(s=>s.trim()).filter(Boolean);
+  const seen = {}; const out = [];
+  for(const n of raw){
+    const base = n.slice(0,20);
+    seen[base] = (seen[base]||0)+1;
+    out.push(seen[base]>1 ? base+'('+seen[base]+')' : base);
+  }
+  return out.slice(0,60);
+}
+
+/* deterministic PRNG: integer ops only, identical on every device */
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+
+/* ---------------- race simulation (deterministic) ---------------- */
+function simulate(n, seed){
+  const rnd = mulberry32(seed);
+  const base = 1/22;                       // track lengths per second
+  const R = [];
+  for(let i=0;i<n;i++){
+    const s = base*(0.92+0.16*rnd());
+    R.push({pos:0, spd:s*0.5, target:s, form:0.94+0.12*rnd(), phase:Math.floor(rnd()*HZ), ev:0, evEnd:0, fin:null});
+  }
+  const pos = R.map(()=>[0]);
+  const events = R.map(()=>[]);
+  let finished = 0, tick = 0;
+  const maxTicks = 120*HZ;
+  while(tick < maxTicks){
+    let sum = 0; for(const r of R) sum += Math.min(r.pos,1);
+    const avg = sum/n;
+    let allDone = true;
+    for(let i=0;i<n;i++){
+      const r = R[i];
+      if(r.fin !== null){
+        r.spd *= 0.95;
+        r.pos = Math.min(r.pos + r.spd/HZ, 1.07);
+        pos[i].push(r.pos);
+        continue;
+      }
+      allDone = false;
+      if(r.ev && tick >= r.evEnd) r.ev = 0;
+      if((tick + r.phase) % HZ === 0){
+        let m = 0.72 + 0.56*rnd();
+        if(r.pos > 0.65) m += (rnd()-0.45)*0.5;           // 막판 스퍼트/지침
+        m += (avg - r.pos)*1.6;                             // 뒤처지면 살짝 힘내기 (접전 유도)
+        m *= r.form;
+        const e = rnd();
+        if(!r.ev && tick > HZ && e < 0.05){ r.ev = 1; r.evEnd = tick + Math.floor(HZ*(1.1+rnd()*0.9)); events[i].push([tick, r.evEnd, 1]); }
+        else if(!r.ev && tick > HZ && e < 0.085){ r.ev = 2; r.evEnd = tick + Math.floor(HZ*(0.7+rnd()*0.5)); events[i].push([tick, r.evEnd, 2]); }
+        if(tick > 60*HZ) m += 0.6;                          // 안전장치
+        r.target = base*Math.max(0.45, m);
+      }
+      const tgt = r.ev===1 ? base*1.75 : r.ev===2 ? base*0.22 : r.target;
+      r.spd += (tgt - r.spd)*0.07;
+      const np = r.pos + r.spd/HZ;
+      if(np >= 1){ r.fin = (tick + (1-r.pos)/(np-r.pos))/HZ; finished++; }
+      r.pos = np;
+      pos[i].push(r.pos);
+    }
+    tick++;
+    if(allDone && tick > 2) {
+      // let finished horses glide a little longer
+      if(!R.__tail) R.__tail = tick + HZ*3;
+      if(tick >= R.__tail) break;
+    }
+  }
+  const fin = R.map(r => r.fin === null ? 9999 : r.fin);
+  const order = fin.map((f,i)=>i).sort((a,b)=> fin[a]-fin[b] || a-b);
+  return {pos, events, fin, order};
+}
+
+/* ---------------- network (two public brokers in parallel) ---------------- */
+const net = {
+  clients: [], room: null, onState: null, onHi: null,
+  connect(room, wantHi){
+    this.room = room;
+    if(typeof mqtt === 'undefined'){ setNet(false, '실시간 서버 로드 실패'); return; }
+    const t = BASE + room;
+    for(const url of BROKERS){
+      let c;
+      try{
+        c = mqtt.connect(url, {clientId:'hr_'+rand32().toString(36)+rand32().toString(36), clean:true, keepalive:30, reconnectPeriod:4000, connectTimeout:10000});
+      }catch(e){ continue; }
+      c.on('connect', ()=>{ c.subscribe(t+'/state', {qos:1}); if(wantHi) c.subscribe(t+'/hi', {qos:0}); net.status(); if(net.onConnect) net.onConnect(); });
+      c.on('close', ()=>net.status());
+      c.on('offline', ()=>net.status());
+      c.on('error', ()=>net.status());
+      c.on('message', (topic, payload, packet)=>{
+        let msg; try{ msg = JSON.parse(payload.toString()); }catch(e){ return; }
+        if(topic.endsWith('/state') && net.onState) net.onState(msg, !!(packet && packet.retain));
+        else if(topic.endsWith('/hi') && net.onHi) net.onHi(msg);
+      });
+      this.clients.push(c);
+    }
+    this.status();
+  },
+  publish(sub, obj, retain){
+    const t = BASE + this.room + '/' + sub;
+    const p = JSON.stringify(obj);
+    for(const c of this.clients){ try{ c.publish(t, p, {qos: retain?1:0, retain: !!retain}); }catch(e){} }
+  },
+  connected(){ return this.clients.filter(c=>c.connected).length; },
+  status(){
+    const k = this.connected();
+    setNet(k>0, k>0 ? '실시간 연결됨' + (k<this.clients.length ? ' ('+k+'/'+this.clients.length+')' : '') : '연결 중…');
+  }
+};
+function setNet(on, text){
+  for(const p of ['h','v']){ const d=$('#'+p+'Dot'), t=$('#'+p+'Net'); if(d){ d.classList.toggle('on', on); t.textContent=text; } }
+}
+
+/* ---------------- shared state ---------------- */
+let role = null, room = null, state = null, lastV = 0, clockOffset = 0;
+let myName = null;
+const now = () => Date.now() + clockOffset;
+
+function onState(msg, retained){
+  if(!msg || typeof msg.v !== 'number' || msg.v <= lastV) return;
+  if(!Array.isArray(msg.names)) return;
+  lastV = msg.v;
+  if(role === 'viewer' && !retained && typeof msg.sentAt === 'number'){
+    const off = msg.sentAt - Date.now();
+    if(Math.abs(off) > 1500) clockOffset = off;     // 폰 시계가 크게 틀린 경우만 보정
+  }
+  state = msg;
+  if(msg.type === 'race') enterRace();
+  else { leaveRace(); if(role==='viewer') renderLobby(); }
+}
+
+/* ---------------- HOST ---------------- */
+let hostSaveKey = '';
+function startHost(code){
+  role = 'host'; room = code; hostSaveKey = 'hr_host_'+room;
+  show('host');
+  $('#hCode').textContent = room;
+  const link = location.origin + location.pathname + '#' + room;
+  $('#hLink').textContent = link;
+  try{ new QRCode($('#hQr'), {text:link, width:150, height:150, correctLevel: QRCode.CorrectLevel.M}); }catch(e){ $('#hQr').classList.add('hidden'); }
+  $('#copyBtn').onclick = async ()=>{ try{ await navigator.clipboard.writeText(link); toast('링크를 복사했어요'); }catch(e){ prompt('이 링크를 복사하세요', link); } };
+  const openQr = ()=>{
+    $('#qrBig').innerHTML=''; $('#qrCode').textContent = room;
+    try{ new QRCode($('#qrBig'), {text:link, width:512, height:512, correctLevel: QRCode.CorrectLevel.M}); }catch(e){}
+    $('#qrModal').classList.remove('hidden');
+  };
+  $('#qrBtn').onclick = openQr; $('#hQr').onclick = openQr;
+  $('#qrModal').onclick = ()=>$('#qrModal').classList.add('hidden');
+
+  // restore saved setup
+  try{ const s = JSON.parse(lsGet(hostSaveKey)||'null'); if(s){ $('#hNames').value = s.names||''; if(s.prizes) $('#hPrizes').value = s.prizes; if(s.title) $('#hTitle').value = s.title; } }catch(e){}
+  updateCount();
+
+  let deb = null;
+  const changed = ()=>{ updateCount(); saveHost(); clearTimeout(deb); deb = setTimeout(publishLobby, 700); };
+  $('#hNames').addEventListener('input', changed);
+  $('#hTitle').addEventListener('input', changed);
+  $('#hPrizes').addEventListener('input', changed);
+  $('#sampleBtn').onclick = ()=>{
+    const fam='김이박최정강조윤장임한오서신권황안송류홍'.split(''), giv=['민준','서연','도윤','하은','지호','수아','예준','지우','시우','서윤','주원','하린','지훈','채원','건우','유나','현우','다은','우진','소율','선우','예린','연우','시은','정우','수빈','승현','지민','태윤','가은'];
+    const arr=[]; for(let i=0;i<30;i++) arr.push(fam[(i*7)%fam.length]+giv[i]);
+    $('#hNames').value = arr.join('\n'); changed();
+  };
+  $('#startBtn').onclick = startRace;
+  $('#againBtn').onclick = startRace;
+  $('#removeBtn').onclick = ()=>{
+    if(!state) return;
+    const sim = simulate(state.names.length, state.seed);
+    const W = Math.min(state.winners, state.names.length);
+    const win = new Set(sim.order.slice(0,W).map(i=>state.names[i]));
+    $('#hNames').value = state.names.filter(n=>!win.has(n)).join('\n');
+    updateCount(); saveHost(); publishLobby(); toast('당첨자 '+W+'명을 명단에서 뺐어요');
+  };
+  $('#editBtn').onclick = ()=>publishLobby();
+
+  // viewers presence
+  const seen = new Map();
+  net.onHi = m => { if(m && m.id) seen.set(String(m.id).slice(0,40), Date.now()); };
+  setInterval(()=>{ const t=Date.now(); let k=0; for(const [id,ts] of seen){ if(t-ts<22000) k++; else seen.delete(id); } $('#hViewers').textContent=k; }, 2000);
+
+  net.onState = onState;
+  let first = true;
+  net.onConnect = ()=>{ if(first){ first=false; setTimeout(()=>{ if(!state) publishLobby(); }, 1500); } };
+  net.connect(room, true);
+}
+function parsePrizes(text){ return text.split(/[,\n]+/).map(s=>s.trim().slice(0,20)).filter(Boolean).slice(0,30); }
+function updateCount(){
+  $('#hCount').textContent = parseNames($('#hNames').value).length;
+  const p = parsePrizes($('#hPrizes').value);
+  $('#hPrizePreview').textContent = p.length ? '🎁 ' + p.map((x,i)=>(i+1)+'등 '+x).join(' · ') + '  (총 '+p.length+'명 당첨)' : '⚠️ 상품을 1개 이상 입력해 주세요';
+}
+function saveHost(){ lsSet(hostSaveKey, JSON.stringify({names:$('#hNames').value, prizes:$('#hPrizes').value, title:$('#hTitle').value})); }
+function hostSettings(){
+  const names = parseNames($('#hNames').value);
+  let prizes = parsePrizes($('#hPrizes').value);
+  if(!prizes.length) prizes = ['상품'];
+  const title = ($('#hTitle').value||'').trim().slice(0,40) || '회식 경마 대회';
+  return {names, prizes, winners:prizes.length, title};
+}
+function hostPublish(msg){
+  msg.v = Math.max(Date.now(), lastV+1); msg.sentAt = Date.now();
+  net.publish('state', msg, true);
+  onState(msg, false);
+}
+function publishLobby(){ const s = hostSettings(); hostPublish({type:'lobby', names:s.names, prizes:s.prizes, winners:s.winners, title:s.title}); }
+function startRace(){
+  const s = hostSettings();
+  const err = $('#hErr');
+  if(s.names.length < 2){ err.textContent='참가자를 2명 이상 넣어 주세요.'; err.classList.remove('hidden'); show('host'); $('#results').classList.add('hidden'); return; }
+  err.classList.add('hidden');
+  hostPublish({type:'race', names:s.names, prizes:s.prizes, winners:Math.min(s.winners, s.names.length), title:s.title, seed:rand32(), startAt:Date.now()+4500});
+}
+function prizeOf(r){ return (state && Array.isArray(state.prizes) && state.prizes[r]) ? String(state.prizes[r]) : '당첨'; }
+
+/* ---------------- VIEWER ---------------- */
+function startViewer(code){
+  role = 'viewer'; room = code;
+  show('lobby');
+  $('#vCode').textContent = room;
+  myName = lsGet('hr_me_'+room);
+  net.onState = onState;
+  const myId = lsGet('hr_id') || (rand32().toString(36)+rand32().toString(36));
+  lsSet('hr_id', myId);
+  net.onConnect = ()=>net.publish('hi', {id:myId}, false);
+  net.connect(room, false);
+  setInterval(()=>{ if(net.connected()) net.publish('hi', {id:myId}, false); }, 8000);
+  $('#closeResBtn').onclick = ()=>{ $('#results').classList.add('hidden'); resultsDismissed = true; };
+  setTimeout(()=>{ if(!state) $('#vWait').textContent = '방장 화면을 기다리는 중… (방 코드를 확인해 주세요)'; }, 6000);
+}
+function renderLobby(){
+  if(!state) return;
+  $('#vTitle').textContent = state.title || '회식 경마 대회';
+  document.title = (state.title||'회식 경마') + ' · 대기실';
+  $('#vWait').textContent = state.names.length ? '참가자 '+state.names.length+'명 · 상품 '+state.winners+'개 · 곧 출발!' : '방장이 명단을 준비하고 있어요…';
+  $('#vPrizes').textContent = Array.isArray(state.prizes) && state.prizes.length ? '🎁 ' + state.prizes.map((x,i)=>(i+1)+'등 '+x).join(' · ') : '';
+  const box = $('#vChips'); box.innerHTML = '';
+  if(myName && !state.names.includes(myName)) myName = null;
+  for(const n of state.names){
+    const c = document.createElement('div'); c.className = 'chip' + (n===myName?' me':''); c.textContent = n;
+    c.onclick = ()=>{ myName = (myName===n) ? null : n; lsSet('hr_me_'+room, myName||''); renderLobby(); };
+    box.appendChild(c);
+  }
+  $('#vListCard').classList.toggle('hidden', !state.names.length);
+}
+
+/* ---------------- RACE VIEW ---------------- */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+let sim = null, simKey = '', rafOn = false, W = 0, H = 0, laneH = 24, dpr = 1;
+let resultsShownFor = '', resultsDismissed = false, lastLive = 0, lastCd = '';
+let wakeLock = null;
+
+function enterRace(){
+  const key = state.seed + ':' + state.names.length;
+  if(key !== simKey){ sim = simulate(state.names.length, state.seed); simKey = key; resultsDismissed = false; resultsShownFor=''; $('#results').classList.add('hidden'); }
+  if(role === 'viewer'){ const m = lsGet('hr_me_'+room); myName = m && state.names.includes(m) ? m : null; }
+  $('#raceTitle').textContent = state.title || '회식 경마 대회';
+  document.title = (state.title||'회식 경마') + ' 🏇';
+  show('race');
+  layout();
+  try{ if(navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(l=>{ wakeLock=l; l.addEventListener('release',()=>wakeLock=null); }).catch(()=>{}); }catch(e){}
+  if(!rafOn){ rafOn = true; requestAnimationFrame(frame); }
+}
+function leaveRace(){
+  if(role==='host') show('host'); else show('lobby');
+  $('#results').classList.add('hidden'); $('#countdown').classList.add('hidden'); stopConfetti();
+  rafOn = false; simKey = '';
+}
+function layout(){
+  if(!state) return;
+  const n = state.names.length;
+  dpr = Math.min(window.devicePixelRatio||1, 2.5);
+  const avail = $('#stage').clientHeight || (innerHeight - 90);
+  laneH = Math.max(18, Math.min(44, Math.floor((avail-4)/n)));
+  W = $('#stage').clientWidth || innerWidth; H = laneH*n;
+  cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+  cv.style.width = W+'px'; cv.style.height = H+'px';
+  nameCache = {};
+}
+addEventListener('resize', ()=>{ if(rafOn) layout(); });
+
+function posAt(i, tk){
+  const a = sim.pos[i];
+  if(tk <= 0) return 0;
+  const k = Math.floor(tk);
+  if(k >= a.length-1) return a[a.length-1];
+  return a[k] + (a[k+1]-a[k])*(tk-k);
+}
+function evAt(i, tk){ for(const e of sim.events[i]) if(tk>=e[0] && tk<e[1]) return e[2]; return 0; }
+function rankingAt(t){
+  const n = state.names.length, tk = t*HZ;
+  const idx = [];
+  for(let i=0;i<n;i++) idx.push(i);
+  const p = idx.map(i=>posAt(i,tk));
+  idx.sort((a,b)=>{
+    const fa = sim.fin[a] <= t, fb = sim.fin[b] <= t;
+    if(fa && fb) return sim.fin[a]-sim.fin[b];
+    if(fa) return -1; if(fb) return 1;
+    return p[b]-p[a] || a-b;
+  });
+  return idx;
+}
+
+const SILK = ['#e63946','#ffb703','#2a9df4','#8338ec','#06d6a0','#ff7eb6','#f77f00','#3a86ff','#d00000','#80ed99','#ffd6a5','#9b5de5'];
+const COAT = ['#7a4a26','#5a3720','#a0673a','#3b2a20','#8c5a32','#c8b49a'];
+const MEDAL = ['🥇','🥈','🥉'];
+let nameCache = {};
+
+function fitName(s, maxW){
+  const k = s+'|'+maxW+'|'+ctx.font;
+  if(nameCache[k]) return nameCache[k];
+  let t = s;
+  if(ctx.measureText(t).width > maxW){ while(t.length>1 && ctx.measureText(t+'…').width > maxW) t = t.slice(0,-1); t += '…'; }
+  return nameCache[k] = t;
+}
+
+function drawHorse(x, y, h, i, phase, ev){
+  const s = h/24;
+  ctx.save();
+  ctx.translate(x, y + Math.abs(Math.sin(phase))*-1.4*s + 2*s);
+  ctx.scale(s, s);
+  if(ev === 2) ctx.rotate(Math.sin(phase*2)*0.12);
+  const coat = COAT[i % COAT.length], dark = '#24160c', silk = SILK[i % SILK.length], silk2 = SILK[(i*5+3) % SILK.length];
+  // legs
+  ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  const legs = [[-24,0],[-21,Math.PI],[-9,Math.PI*0.5],[-6,Math.PI*1.5]];
+  for(const [lx,off] of legs){
+    const a = Math.sin(phase + off)*0.65;
+    ctx.beginPath(); ctx.moveTo(lx, 3); ctx.lineTo(lx + Math.sin(a)*8, 3 + Math.cos(a)*8); ctx.stroke();
+  }
+  // tail
+  ctx.strokeStyle = dark; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(-26,-2); ctx.quadraticCurveTo(-32,-3 + Math.sin(phase)*1.5, -33, 4); ctx.stroke();
+  // body
+  ctx.fillStyle = coat;
+  ctx.beginPath(); ctx.ellipse(-16, 0, 10.5, 5.2, 0, 0, Math.PI*2); ctx.fill();
+  // neck + head
+  ctx.beginPath(); ctx.moveTo(-9,-3); ctx.lineTo(-4,-10.5); ctx.lineTo(0,-9.5); ctx.lineTo(-4,2); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-0.5,-9.5,4.8,2.6,0.35,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-4,-12); ctx.lineTo(-3,-15); ctx.lineTo(-1.5,-11.5); ctx.fill();
+  // mane
+  ctx.strokeStyle = dark; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(-9,-4); ctx.lineTo(-4.5,-11.5); ctx.stroke();
+  // eye
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0.5,-10.2,0.7,0,Math.PI*2); ctx.fill();
+  // saddle cloth
+  ctx.fillStyle = silk; ctx.fillRect(-21,-4.5,8,6.5);
+  if(h >= 26){ ctx.fillStyle = '#fff'; ctx.font = 'bold 5.5px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(String(i+1), -17, -1); }
+  // jockey
+  ctx.fillStyle = silk2; ctx.beginPath(); ctx.ellipse(-14.5,-8,3.2,3.8,0.3,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = silk2; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-13,-8); ctx.lineTo(-7,-6.5); ctx.stroke();
+  ctx.fillStyle = silk; ctx.beginPath(); ctx.arc(-12.6,-12.8,2.5,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function draw(t){
+  const n = state.names.length, tk = Math.max(0, t)*HZ;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const nameW = Math.round(Math.min(130, Math.max(68, W*0.2)));
+  const horseLen = laneH*1.45;
+  const x0 = nameW + 4, startX = x0 + horseLen, finishX = W - 26;
+  const runLen = finishX - startX;
+  // track
+  for(let i=0;i<n;i++){
+    ctx.fillStyle = i%2 ? '#2b7236' : '#317d3d';
+    ctx.fillRect(nameW, i*laneH, W-nameW, laneH);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.10)';
+  for(let i=1;i<n;i++) ctx.fillRect(nameW, i*laneH, W-nameW, 1);
+  ctx.fillStyle = 'rgba(255,255,255,.12)';
+  for(const f of [0.25,0.5,0.75]) ctx.fillRect(Math.round(startX + runLen*f), 0, 1, H);
+  ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(Math.round(startX), 0, 2, H);
+  // finish line (checkered)
+  const sq = Math.max(4, Math.min(7, laneH/4));
+  for(let y=0, r=0; y<H; y+=sq, r++){
+    for(let c=0;c<2;c++){ ctx.fillStyle = (r+c)%2 ? '#111' : '#fff'; ctx.fillRect(finishX + c*sq, y, sq, sq); }
+  }
+  // ranks for badges
+  const placed = {};
+  sim.order.forEach((idx, r)=>{ if(sim.fin[idx] <= t) placed[idx] = r+1; });
+  // horses
+  ctx.save();
+  ctx.beginPath(); ctx.rect(nameW, 0, W-nameW, H); ctx.clip();
+  const tagFs = Math.max(10, Math.min(15, Math.floor(laneH*0.46)));
+  for(let i=0;i<n;i++){
+    const p = posAt(i, tk);
+    const x = Math.min(startX + p*runLen, W - 3);
+    const y = i*laneH + laneH/2;
+    const me = state.names[i] === myName;
+    const rk = placed[i];
+    const win = rk && rk <= state.winners;
+    if(me){ ctx.fillStyle = 'rgba(255,210,63,.28)'; ctx.fillRect(nameW, i*laneH, W-nameW, laneH); }
+    // shadow for depth
+    ctx.fillStyle = 'rgba(0,0,0,.22)';
+    ctx.beginPath(); ctx.ellipse(x - horseLen*0.5, y + laneH*0.38, horseLen*0.45, laneH*0.12, 0, 0, Math.PI*2); ctx.fill();
+    // name tag trailing behind the horse
+    ctx.font = '900 '+tagFs+'px "Noto Sans KR",sans-serif';
+    const label = fitName(state.names[i], 92);
+    const tw = ctx.measureText(label).width + 10, th = Math.min(laneH-3, tagFs+6);
+    const tr = x - horseLen - 2, tl = tr - tw;
+    if(tr > nameW + 4){
+      ctx.fillStyle = me ? '#ffd23f' : win ? '#ffe58a' : 'rgba(10,16,12,.68)';
+      roundRect(tl, y - th/2, tw, th, th/2); ctx.fill();
+      ctx.fillStyle = SILK[i % SILK.length]; ctx.fillRect(tl+3, y - th/2 + 3, 2.5, th-6);
+      ctx.fillStyle = me || win ? '#1a1300' : '#fff';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, tl + 7, y + 0.5);
+    }
+    const ev = t > 0 ? evAt(i, tk) : 0;
+    drawHorse(x, y, laneH, i, p*190 + i, ev);
+    if(ev){
+      ctx.font = Math.round(laneH*0.62)+'px sans-serif'; ctx.textAlign = 'center';
+      if(ev === 1) ctx.fillText('🔥', x - horseLen*0.55, y - laneH*0.42);
+      else ctx.fillText('💫', x - laneH*0.2, y - laneH*0.35);
+    }
+  }
+  ctx.restore();
+  // name column
+  ctx.textBaseline = 'middle';
+  const fs = Math.max(11, Math.min(17, Math.floor(laneH*0.52)));
+  for(let i=0;i<n;i++){
+    const y = i*laneH;
+    const me = state.names[i] === myName;
+    const rk = placed[i];
+    const win = rk && rk <= state.winners;
+    ctx.fillStyle = me ? '#ffd23f' : win ? '#3b3212' : (i%2 ? '#15231a' : '#18281e');
+    ctx.fillRect(0, y, nameW, laneH);
+    let tx = 6;
+    if(rk){
+      const bw = Math.max(18, fs*1.5);
+      ctx.fillStyle = rk===1?'#ffd23f':rk===2?'#d9dde3':rk===3?'#e0965a':win?'#4ade80':'#44564b';
+      roundRect(4, y+2, bw, laneH-4, 5); ctx.fill();
+      ctx.fillStyle = rk<=3||win ? '#1a1300' : '#cfe0d4';
+      ctx.font = '900 '+Math.max(10,fs-2)+'px "Noto Sans KR",sans-serif'; ctx.textAlign='center';
+      ctx.fillText(String(rk), 4+bw/2, y+laneH/2+0.5);
+      tx = 4 + bw + 5;
+    }
+    ctx.textAlign = 'left';
+    ctx.font = (me||win ? '900 ' : '700 ') + fs + 'px "Noto Sans KR",sans-serif';
+    ctx.fillStyle = me ? '#1a1300' : win ? '#ffe58a' : '#e6efe8';
+    ctx.fillText(fitName(state.names[i], nameW - tx - 4), tx, y+laneH/2+0.5);
+  }
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+function updateLive(t){
+  const order = t > 0 ? rankingAt(t) : [];
+  const box = $('#live');
+  box.innerHTML = '';
+  const W5 = state.winners;
+  if(t <= 0){ const d=document.createElement('div'); d.className='lv'; d.textContent='참가 '+state.names.length+'명 · 상위 '+W5+'명 당첨!' + (Array.isArray(state.prizes) ? ' 🎁 '+state.prizes.join(' / ') : ''); box.appendChild(d); }
+  else order.slice(0, Math.max(5, W5)).forEach((idx, r)=>{
+    const d = document.createElement('div'); d.className = 'lv' + (state.names[idx]===myName?' me':'');
+    const b = document.createElement('b'); b.textContent = (r+1)+'위'; d.appendChild(b); d.appendChild(document.createTextNode(state.names[idx])); box.appendChild(d);
+  });
+  const mr = $('#myRank');
+  if(myName && t > 0){ const mi = state.names.indexOf(myName); const r = order.indexOf(mi)+1; mr.style.display=''; mr.textContent = '내 말 '+r+'위'; }
+  else mr.style.display = 'none';
+}
+
+function frame(){
+  if(!rafOn || !state || state.type !== 'race'){ rafOn = false; return; }
+  const t = (now() - state.startAt)/1000;
+  draw(t);
+  // countdown
+  const cd = $('#countdown');
+  let cdTxt = '';
+  if(t < -3) cdTxt = 'wait'; else if(t < 0) cdTxt = String(Math.ceil(-t)); else if(t < 0.9) cdTxt = 'GO';
+  if(cdTxt !== lastCd){
+    lastCd = cdTxt;
+    if(!cdTxt) cd.classList.add('hidden');
+    else {
+      cd.classList.remove('hidden');
+      const num = $('#cdNum');
+      num.textContent = cdTxt==='wait' ? '🏇' : cdTxt==='GO' ? '출발!' : cdTxt;
+      num.style.fontSize = cdTxt==='GO' ? 'min(26vw,180px)' : '';
+      num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop');
+      $('#cdSub').textContent = cdTxt==='wait' ? '곧 출발합니다' : cdTxt==='GO' ? '달려라!' : '상위 '+state.winners+'명 상품 당첨!';
+      $('#cdSub').classList.toggle('hidden', cdTxt==='GO');
+    }
+  }
+  const nowMs = performance.now();
+  if(nowMs - lastLive > 250){ lastLive = nowMs; updateLive(t); }
+  // results
+  const Wn = Math.min(state.winners, state.names.length);
+  const resAt = sim.fin[sim.order[Wn-1]] + 2.0;
+  if(t >= resAt && resultsShownFor !== simKey){
+    resultsShownFor = simKey;
+    if(!resultsDismissed) showResults(t - resAt < 5);
+  }
+  requestAnimationFrame(frame);
+}
+
+function showResults(celebrate){
+  const Wn = Math.min(state.winners, state.names.length);
+  $('#resCap').textContent = '상품 '+Wn+'개의 주인공! 축하합니다 🎉';
+  const list = $('#resList'); list.innerHTML = '';
+  sim.order.slice(0, Wn).forEach((idx, r)=>{
+    const d = document.createElement('div');
+    d.className = 'rk' + (r===0?' r1':'') + (state.names[idx]===myName?' me':'');
+    d.style.animationDelay = (0.25 + (Wn-1-r)*0.45)+'s';     // 꼴찌 당첨자부터 1등 순으로 등장
+    const m = document.createElement('div'); m.className='m'; m.textContent = MEDAL[r] || (r+1)+'등';
+    if(!MEDAL[r]) m.style.fontSize='17px', m.style.fontWeight='900';
+    const nm = document.createElement('div'); nm.className='n'; nm.textContent = state.names[idx];
+    const tt = document.createElement('div'); tt.className='t'; tt.textContent = sim.fin[idx].toFixed(2)+'초';
+    const pz = document.createElement('div'); pz.className='p'; pz.textContent = prizeOf(r);
+    d.append(m, nm, tt, pz); list.appendChild(d);
+  });
+  $('#resHost').classList.toggle('hidden', role!=='host');
+  $('#resViewer').classList.toggle('hidden', role==='host');
+  $('#results').classList.remove('hidden');
+  if(celebrate) confetti();
+}
+
+/* ---------------- confetti ---------------- */
+let cfOn = false;
+function confetti(){
+  const c = $('#confetti'), g = c.getContext('2d');
+  c.classList.remove('hidden');
+  const d = Math.min(devicePixelRatio||1, 2);
+  c.width = innerWidth*d; c.height = innerHeight*d;
+  const P = [];
+  const cols = ['#ffd23f','#ff6b3d','#4ade80','#3a86ff','#ff7eb6','#fff'];
+  for(let i=0;i<180;i++) P.push({x:Math.random()*innerWidth, y:-20-Math.random()*innerHeight*0.6, vx:(Math.random()-.5)*2.2, vy:2+Math.random()*3.5, r:Math.random()*6.28, vr:(Math.random()-.5)*.3, w:6+Math.random()*6, h:3+Math.random()*4, c:cols[i%cols.length]});
+  const t0 = performance.now(); cfOn = true;
+  (function step(ts){
+    if(!cfOn) return;
+    g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,innerWidth,innerHeight);
+    for(const p of P){ p.x+=p.vx; p.y+=p.vy; p.vy+=0.03; p.r+=p.vr; g.save(); g.translate(p.x,p.y); g.rotate(p.r); g.fillStyle=p.c; g.fillRect(-p.w/2,-p.h/2,p.w,p.h); g.restore(); }
+    if(ts - t0 < 7000) requestAnimationFrame(step); else stopConfetti();
+  })(t0);
+}
+function stopConfetti(){ cfOn = false; $('#confetti').classList.add('hidden'); }
+
+/* ---------------- routing ---------------- */
+function route(){
+  const h = decodeURIComponent(location.hash.slice(1)).trim();
+  if(h.startsWith('host=')){ const c = h.slice(5).toUpperCase(); if(/^[A-Z0-9]{4,8}$/.test(c)) return startHost(c); }
+  else if(/^[A-Za-z0-9]{4,8}$/.test(h)) return startViewer(h.toUpperCase());
+  show('home');
+  $('#createBtn').onclick = ()=>{ location.hash = 'host=' + genCode(); };
+  const join = ()=>{ const c = $('#joinCode').value.trim().toUpperCase(); if(/^[A-Z0-9]{4,8}$/.test(c)) location.hash = c; else toast('방 코드를 확인해 주세요'); };
+  $('#joinBtn').onclick = join;
+  $('#joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') join(); });
+}
+addEventListener('hashchange', ()=>location.reload());
+route();
+</script>
+</body>
+</html>
