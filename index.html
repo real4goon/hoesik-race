@@ -125,6 +125,15 @@ body.chat-side #raceFlash{left:calc(50% - 150px)}
 .enter2 .btn{font-size:18px;padding:16px 10px;white-space:normal;line-height:1.35}
 .enter2 .btn span{display:block;font-size:14px;font-weight:700;opacity:.9;letter-spacing:2px}
 @media (max-width:520px){.enter2{grid-template-columns:1fr}}
+#renameModal{position:fixed;inset:0;background:rgba(65,64,66,.55);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
+#renameModal.hidden{display:none}
+#renameModal .lm{background:#fff;border-radius:12px;padding:22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+#renameModal .lm b{display:block;font-size:19px;margin-bottom:10px}
+#renameModal input{width:100%;font-size:20px;font-weight:700;text-align:center;margin-bottom:6px}
+#renameModal .row{justify-content:center;margin-top:12px}
+#chatRename{flex:none;border:1px solid var(--pink);color:var(--pink);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+#chatRename:hover{background:var(--lpink)}
+.renamebtn{font-size:13px}
 #leaveModal{position:fixed;inset:0;background:rgba(65,64,66,.55);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #leaveModal .lm{background:#fff;border-radius:12px;padding:22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.2)}
 #leaveModal .lm p{margin:6px 0 18px;line-height:1.6;color:var(--dgray)}
@@ -398,6 +407,7 @@ body.chat-side #whoPop{right:312px}
       <div class="gtitle" id="raceTitle"></div>
       <span class="pill" id="myRank" style="display:none"></span>
       <span class="pill vcount">👀 0명</span>
+      <button class="btn small renamebtn viewer-only hidden" data-rename title="이름 바꾸기">✏️</button>
       <button class="btn leavebtn" data-leave>나가기</button>
     </div>
     <div id="live"></div>
@@ -413,6 +423,7 @@ body.chat-side #whoPop{right:312px}
       <div class="gtitle" id="boxTitle"></div>
       <span class="pill" id="boxLeft"></span>
       <span class="pill vcount">👀 0명</span>
+      <button class="btn small renamebtn viewer-only hidden" data-rename title="이름 바꾸기">✏️</button>
       <button class="btn leavebtn" data-leave>나가기</button>
     </div>
     <div id="boxCap"></div>
@@ -448,7 +459,7 @@ body.chat-side #whoPop{right:312px}
 
 <!-- AUDIENCE CHAT -->
 <aside id="chat" class="hidden">
-  <div class="chat-head"><b>💬 관중 채팅</b><span class="muted tiny" id="chatWho"></span><button class="btn small" id="chatClose">닫기</button></div>
+  <div class="chat-head"><b>💬 관중 채팅</b><span class="muted tiny" id="chatWho"></span><button type="button" id="chatRename" class="hidden" title="이름 바꾸기">✏️ 이름</button><button class="btn small" id="chatClose">닫기</button></div>
   <div id="chatPeople"></div>
   <div id="chatList"><div class="cl sys">응원 메시지를 남겨 보세요! 모든 화면에 같이 보여요.</div></div>
   <div class="chat-react">
@@ -461,6 +472,13 @@ body.chat-side #whoPop{right:312px}
 <div id="chatPeek" class="hidden"></div>
 <div id="floaters"></div>
 
+<div id="renameModal" class="hidden"><div class="lm">
+  <b>✏️ 이름 바꾸기</b>
+  <input id="rnName" type="text" maxlength="20" placeholder="새 이름" autocomplete="nickname">
+  <div class="muted tiny">관전하기 위한 이름이에요. 자유롭게 써 주세요!</div>
+  <div class="err hidden" id="rnErr"></div>
+  <div class="row"><button class="btn" id="rnNo">취소</button><button class="btn primary" id="rnYes">바꾸기</button></div>
+</div></div>
 <div id="leaveModal" class="hidden"><div class="lm">
   <b>나가시겠어요?</b>
   <p id="leaveMsg">나가셔도 진행 중인 게임은 계속돼요.<br>같은 입장번호로 언제든 다시 들어올 수 있어요.</p>
@@ -764,13 +782,14 @@ function setNet(on, text){
 /* ---------------- 실시간 접속자 ---------------- */
 const HI_EVERY = 5000, HI_TTL = 14000;
 // onJoin/onLeave: 입장·퇴장 알림용 (처음 접속 직후 몇 초는 이미 있던 사람이라 알리지 않음)
-function presenceAdd(map, m, onJoin, onLeave){
+function presenceAdd(map, m, onJoin, onLeave, onRename){
   if(!m || !m.id) return;
   const id = String(m.id).slice(0,40);
   if(m.bye){ const v = map.get(id); if(v){ map.delete(id); if(onLeave) onLeave(v.n, id); } return; }
-  const isNew = !map.has(id);
-  map.set(id, {ts:Date.now(), n:String(m.n||'').slice(0,20)});
-  if(isNew && onJoin) onJoin(String(m.n||'').slice(0,20), id);
+  const old = map.get(id), n = String(m.n||'').slice(0,20);
+  map.set(id, {ts:Date.now(), n});
+  if(!old){ if(onJoin) onJoin(n, id); }
+  else if(old.n && n && old.n !== n && onRename) onRename(old.n, n, id);
 }
 function presenceList(map, onLeave){
   const t = Date.now(), names = [];
@@ -787,6 +806,10 @@ function noticeLeave(key, text){
 function noticeJoin(key, text){
   if(pendingLeave.has(key)){ clearTimeout(pendingLeave.get(key)); pendingLeave.delete(key); return; }
   chatSys(text);
+}
+function chatSysNow(text){
+  const list = $('#chatList'), d = document.createElement('div'); d.className = 'cl sys'; d.textContent = text;
+  list.appendChild(d); list.scrollTop = list.scrollHeight;
 }
 function chatSys(text){
   if(Date.now() - presenceSince < 7000) return;      // 들어온 직후엔 기존 접속자 알림 생략
@@ -978,7 +1001,8 @@ function startHost(){
   const tag = g => g === 'race' ? '[🏇 경마] ' : '[🎁 선물상자] ';
   const joinG = g => (n, id) => noticeJoin(g+id, '👋 ' + tag(g) + (n || '관중') + '님이 들어왔어요');
   const leaveG = g => (n, id) => noticeLeave(g+id, '🚪 ' + tag(g) + (n || '관중') + '님이 나갔어요');
-  net.onHi = (m, rm) => { const g = gameOfRoom(rm); if(g) presenceAdd(seen[g], m, joinG(g), leaveG(g)); };
+  const renG = g => (a, b) => chatSys('✏️ ' + tag(g) + a + ' → ' + b + ' (이름을 바꿨어요)');
+  net.onHi = (m, rm) => { const g = gameOfRoom(rm); if(g) presenceAdd(seen[g], m, joinG(g), leaveG(g), renG(g)); };
   setInterval(()=>{
     const grp = [];
     for(const g of ['race','box']){
@@ -1154,7 +1178,8 @@ function startViewer(code){
   const onJoin = (n, id) => { if(id !== myId) noticeJoin(id, '👋 ' + (n || '관중') + '님이 들어왔어요'); };
   const onLeave = (n, id) => { if(id !== myId) noticeLeave(id, '🚪 ' + (n || '관중') + '님이 나갔어요'); };
   net.sendBye = ()=>{ try{ net.publish(room, 'hi', {id:myId, bye:1}, false); }catch(e){} };
-  net.onHi = (m) => { presenceAdd(roomSeen, m, onJoin, onLeave); };
+  const onRename = (a, b, id) => { if(id !== myId) chatSys('✏️ ' + a + ' → ' + b + ' (이름을 바꿨어요)'); };
+  net.onHi = (m) => { presenceAdd(roomSeen, m, onJoin, onLeave, onRename); };
   const showCount = ()=>{
     const names = presenceList(roomSeen, onLeave);
     for(const e of document.querySelectorAll('.vcount')){ e.textContent = '👀 ' + names.length + '명'; e.title = names.join(', '); }
@@ -1167,11 +1192,16 @@ function startViewer(code){
     n = String(n||'').trim().slice(0,20);
     if(!n){ $('#vNameNote').textContent = '이름을 적어 주세요.'; return; }
     guestName = n; lsSet('hr_name', n); renderName(); hi();
-    if(state) renderLobby();
+    if(state && state.type === 'lobby') renderLobby();
     chatEnable(n);
   };
-  $('#vNameBtn').onclick = ()=>setName($('#vName').value);
-  $('#vName').addEventListener('keydown', e=>{ if(e.key==='Enter') setName($('#vName').value); });
+  // 접속 중 이름 바꾸기 (대기실 카드 · 채팅 머리 ✏️ · 게임 화면 ✏️)
+  window.renameTo = n => {
+    const prev = guestName; setName(n);
+    if(prev && guestName !== prev) chatSysNow('✏️ 이름을 「' + guestName + '」(으)로 바꿨어요');
+  };
+  $('#vNameBtn').onclick = ()=>window.renameTo($('#vName').value);
+  $('#vName').addEventListener('keydown', e=>{ if(e.key==='Enter') window.renameTo($('#vName').value); });
   renderName(); renderHostCard();
   // 입장 직후 첫 화면: 사용자 이름 만들기 (이 탭에서 한 번만)
   let named = false; try{ named = sessionStorage.getItem('hr_named_'+room) === '1'; }catch(e){}
@@ -1311,7 +1341,30 @@ function refreshMe(){ if(role === 'viewer'){ const f = lsGet('hr_fav_'+room); my
 
 /* ---------------- audience chat ---------------- */
 const chat = {on:false, open:false, unread:0, last:0, name:'', seen:new Set(), peekT:null};
-function chatEnable(name){ chat.on = true; chat.name = name; $('#chatWho').textContent = name + '(으)로 참여 중'; applyChatMode(); }
+function chatEnable(name){
+  chat.on = true; chat.name = name; $('#chatWho').textContent = name + '(으)로 참여 중';
+  const canRename = role === 'viewer' && !!window.renameTo;
+  $('#chatRename').classList.toggle('hidden', !canRename);
+  for(const b of document.querySelectorAll('[data-rename]')) b.classList.toggle('hidden', !canRename);
+  applyChatMode();
+}
+function openRename(){
+  if(!window.renameTo) return;
+  $('#rnName').value = guestName; $('#rnErr').classList.add('hidden');
+  $('#renameModal').classList.remove('hidden');
+  setTimeout(()=>{ const i=$('#rnName'); i.focus(); i.select(); }, 30);
+}
+function doRename(){
+  const n = $('#rnName').value.trim().slice(0,20);
+  if(!n){ $('#rnErr').textContent = '이름을 적어 주세요.'; $('#rnErr').classList.remove('hidden'); return; }
+  $('#renameModal').classList.add('hidden');
+  if(n !== guestName) window.renameTo(n);
+}
+$('#chatRename').onclick = openRename;
+for(const b of document.querySelectorAll('[data-rename]')) b.onclick = openRename;
+$('#rnYes').onclick = doRename;
+$('#rnNo').onclick = ()=>$('#renameModal').classList.add('hidden');
+$('#rnName').addEventListener('keydown', e=>{ if(e.key==='Enter') doRename(); if(e.key==='Escape') $('#renameModal').classList.add('hidden'); });
 function applyChatMode(){
   const wide = innerWidth >= 1000;
   document.body.classList.toggle('chat-side', chat.on && wide);
