@@ -118,6 +118,16 @@ body.chat-side #raceFlash{left:calc(50% - 150px)}
 .rk.me{outline:2px solid var(--pink)}
 @keyframes rin{to{opacity:1;transform:none}}
 .resbtns{display:grid;gap:8px;margin-top:14px}
+.leavebtn{padding:6px 10px;font-size:13px;font-weight:700;color:var(--gray)}
+.hostcard{border:2px solid var(--pink);background:var(--lpink)}
+.hostcard h2{color:var(--pink)}
+#leaveModal{position:fixed;inset:0;background:rgba(65,64,66,.55);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
+#leaveModal .lm{background:#fff;border-radius:12px;padding:22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+#leaveModal .lm p{margin:6px 0 18px;line-height:1.6;color:var(--dgray)}
+#leaveModal .lm b{display:block;font-size:19px;margin-bottom:4px}
+#leaveModal .row{justify-content:center}
+#homeAdmin{margin-top:4px;text-align:center;font-size:13px;color:var(--gray)}
+#homeAdmin a{color:var(--pink);font-weight:700;cursor:pointer;text-decoration:underline;margin:0 4px}
 #qrModal{position:fixed;inset:0;background:rgba(255,255,255,.97);z-index:20;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;cursor:zoom-out;padding:16px;text-align:center}
 #qrBig{background:#fff;padding:14px;border:1px solid var(--lgray);border-radius:10px;line-height:0}
 #qrBig img,#qrBig canvas{width:min(62vmin,520px)!important;height:auto!important}
@@ -200,6 +210,7 @@ body.chat-side #host.wrap{max-width:none}
     <button class="btn primary block" id="joinBtn" style="margin-top:14px">입장</button>
     <div class="err hidden" id="joinErr"></div>
   </div>
+  <div id="homeAdmin" class="hidden">👑 방장 모드로 접속 중 · 게임 입장번호로 들어가면 시작 버튼이 보여요<br><a id="homeAdminGo">관리 화면</a>|<a id="homeAdminOff">방장 모드 끄기</a></div>
 </section>
 
 <!-- ADMIN (HOST) -->
@@ -268,7 +279,11 @@ body.chat-side #host.wrap{max-width:none}
           </div>
           <div class="qr" id="hQr" title="누르면 크게 보여요"></div>
         </div>
-        <button class="btn go block" id="startBtn" style="margin-top:16px">🏁 출발!</button>
+        <label class="lbl" for="hDur" style="margin-top:14px">⏱ 게임 시간 · 시작부터 마지막 당첨자가 정해질 때까지</label>
+        <select id="hDur"></select>
+        <button class="btn go block" id="startBtn" style="margin-top:12px">🏁 출발!</button>
+        <button class="btn primary block hidden" id="resumeBtn" style="margin-top:8px">▶ 진행 중인 게임 화면 보기</button>
+        <button class="btn block" id="enterRoomBtn" style="margin-top:8px">🎮 이 게임방에 방장으로 들어가기 (나도 관중처럼 보면서 시작)</button>
         <div class="err hidden" id="hErr"></div>
         <p class="muted tiny" style="margin:14px 0 0;line-height:1.7" id="hHelp"></p>
       </div>
@@ -294,10 +309,21 @@ body.chat-side #host.wrap{max-width:none}
 <section id="lobby" class="wrap hidden">
   <div class="row" style="justify-content:space-between;margin:6px 0 10px">
     <img src="logo.png" class="logo-img" alt="한림대학교성심병원" style="height:26px">
-    <span class="pill"><span class="dot" id="vDot"></span><span id="vNet">연결 중…</span></span>
+    <div class="row" style="gap:6px"><span class="pill"><span class="dot" id="vDot"></span><span id="vNet">연결 중…</span></span><button class="btn leavebtn" data-leave>나가기</button></div>
   </div>
   <div class="kicker" id="vKicker">입장번호</div>
   <h1 class="title" id="vTitle" style="font-size:clamp(24px,7vw,40px)"></h1>
+  <div class="card hostcard hidden" id="vHost">
+    <h2>👑 방장 모드 <small id="vHostGame"></small></h2>
+    <div class="muted tiny" id="vHostInfo" style="margin-bottom:12px;line-height:1.6"></div>
+    <label class="lbl" for="vDur">⏱ 게임 시간 · 10초 단위</label>
+    <select id="vDur" style="margin-bottom:12px"></select>
+    <button class="btn go block" id="vStart">🏁 출발!</button>
+    <div class="row wrapr" style="margin-top:10px;justify-content:space-between">
+      <span class="muted tiny">명단·상품은 관리 화면에서 바꿔요</span>
+      <button class="btn small" id="vAdmin">⚙️ 관리 화면</button>
+    </div>
+  </div>
   <div class="card namecard" id="vNameCard">
     <h2 id="vNameHead">👤 닉네임을 정해 주세요</h2>
     <div class="row">
@@ -324,6 +350,7 @@ body.chat-side #host.wrap{max-width:none}
       <img src="logo.png" class="logo-img" alt="">
       <div class="gtitle" id="raceTitle"></div>
       <span class="pill" id="myRank" style="display:none"></span>
+      <button class="btn leavebtn" data-leave>나가기</button>
     </div>
     <div id="live"></div>
   </div>
@@ -337,6 +364,7 @@ body.chat-side #host.wrap{max-width:none}
       <img src="logo.png" class="logo-img" alt="">
       <div class="gtitle" id="boxTitle"></div>
       <span class="pill" id="boxLeft"></span>
+      <button class="btn leavebtn" data-leave>나가기</button>
     </div>
     <div id="boxCap"></div>
   </div>
@@ -381,6 +409,11 @@ body.chat-side #host.wrap{max-width:none}
 <div id="chatPeek" class="hidden"></div>
 <div id="floaters"></div>
 
+<div id="leaveModal" class="hidden"><div class="lm">
+  <b>나가시겠어요?</b>
+  <p id="leaveMsg">나가셔도 진행 중인 게임은 계속돼요.<br>같은 입장번호로 언제든 다시 들어올 수 있어요.</p>
+  <div class="row"><button class="btn" id="leaveNo">계속 보기</button><button class="btn primary" id="leaveYes">나가기</button></div>
+</div></div>
 <div id="qrModal" class="hidden">
   <img src="logo.png" class="logo-img" alt="" style="height:34px">
   <div style="font-weight:800;font-size:22px" id="qrGame"></div>
@@ -555,9 +588,34 @@ function boxPlanFor(s){
   return bPlanCache.plan;
 }
 
+/* ---------------- 게임 시간(방장이 10초 단위로 설정) ---------------- */
+const DUR_OPTS = {race:[10,20,30,40,50,60,70,80,90,120], box:[30,40,50,60,70,80,90,100,120,150,180]};
+const DUR_DEF = {race:20, box:60};
+function fillDur(sel, game, val){
+  const opts = DUR_OPTS[game];
+  if(!opts.includes(val)) val = DUR_DEF[game];
+  sel.innerHTML = '';
+  for(const v of opts){ const o = document.createElement('option'); o.value = v; o.textContent = v + '초' + (v===DUR_DEF[game] ? ' (기본)' : ''); sel.appendChild(o); }
+  sel.value = String(val);
+}
+// 경마: 마지막 상품 당첨자가 들어오는 시각 = 설정한 시간 (그보다 늦게 오는 말도 같은 비율로 느려짐)
+function raceK(st, sm){
+  if(!st.dur) return 1;
+  const Wn = Math.min(st.winners, st.names.length);
+  return st.dur / sm.fin[sm.order[Wn-1]];
+}
+// 선물상자: 모든 단계 길이를 같은 비율로 늘리거나 줄여서 전체 진행 시간 = 설정한 시간
+function boxK(st){
+  if(!st.dur) return 1;
+  const plan = boxPlanFor(st);
+  if(plan._natural == null){ let t = 0; for(const S of plan.steps) if(S.k !== 'done') t += boxStepDur(S); plan._natural = t; }
+  const overhead = 1.5 + 0.25*(plan.steps.length-2);
+  return Math.max(0.35, (st.dur - overhead) / plan._natural);
+}
+
 /* ---------------- network (two public brokers in parallel) ---------------- */
 const net = {
-  clients: [], rooms: [], onState: null, onHi: null, onConnect: null,
+  clients: [], rooms: [], cfgRoom: null, onCfg: null, onState: null, onHi: null, onConnect: null,
   connect(rooms, wantHi){
     this.rooms = rooms;
     if(typeof mqtt === 'undefined'){ setNet(false, '실시간 서버 로드 실패'); return; }
@@ -575,6 +633,7 @@ const net = {
         let msg; try{ msg = JSON.parse(payload.toString()); }catch(e){ return; }
         const parts = topic.slice(BASE.length).split('/');
         const rm = parts[0], kind = parts[1];
+        if(rm === net.cfgRoom){ if(kind === 'state' && net.onCfg) net.onCfg(msg, !!(packet && packet.retain)); return; }
         if(kind === 'state' && net.onState) net.onState(msg, !!(packet && packet.retain), rm);
         else if(kind === 'hi' && net.onHi) net.onHi(msg, rm);
         else if(kind === 'chat') onChat(msg, rm);
@@ -599,6 +658,9 @@ function setNet(on, text){
 
 /* ---------------- shared state ---------------- */
 let role = null, room = null, state = null, clockOffset = 0, myName = null, guestName = '', naming = false;
+const hostHere = lsGet('hr_admin') === '1';   // 0330으로 들어온 기기: 게임방에서도 방장 버튼이 보임
+let hostDetached = null;                         // 관리 화면에서 '나가기'로 빠져나온 게임(seed)
+function sameBoxStep(a, b){ return a && b && a.type === 'box' && b.type === 'box' && a.seed === b.seed && (a.step|0) === (b.step|0) && (a.auto !== false) === (b.auto !== false); }
 const lastV = {};
 const myId = lsGet('hr_id') || (rand32().toString(36)+rand32().toString(36));
 lsSet('hr_id', myId);
@@ -610,12 +672,23 @@ function onState(msg, retained, rm){
   lastV[rm] = msg.v;
   if(role === 'viewer'){
     if(!retained && typeof msg.sentAt === 'number'){ const off = msg.sentAt - Date.now(); if(Math.abs(off) > 1500) clockOffset = off; }
+    if(sameBoxStep(msg, state)) return;           // 방장 기기 여러 대가 같은 단계를 동시에 넘긴 경우
     state = msg; if(!naming) applyState(); return;
   }
-  // host: 다른 기기/새로고침으로 받은 상태
+  // host(관리 화면): 다른 기기/새로고침으로 받은 상태
   const g = gameOfRoom(rm); if(!g) return;
+  if(sameBoxStep(msg, hostStates[g])) return;
   hostStates[g] = msg;
-  if(g === hostGame && msg.type !== 'lobby' && !inGameView() && inProgress(msg)){ state = msg; applyState(); }
+  if(msg.type === 'lobby'){
+    if(retained) return;
+    // 게임방의 방장 폰에서 '당첨자 빼고' 등으로 명단이 바뀐 경우 관리 화면에도 반영
+    const nm = msg.names.join('\n');
+    if(nm !== parseNames($('#hNames').value).join('\n') && document.activeElement !== $('#hNames')){ $('#hNames').value = nm; updateCount(); saveHost(); setTimeout(publishLobbyIdle, 300); }
+    if(g === hostGame && inGameView()){ state = msg; leaveGame(); }
+    return;
+  }
+  if(g !== hostGame || msg.seed === hostDetached) return;
+  if(inGameView() || inProgress(msg)){ state = msg; applyState(); }
 }
 function applyState(){
   if(!state) return;
@@ -625,14 +698,14 @@ function applyState(){
 }
 function inGameView(){ return !$('#race').classList.contains('hidden') || !$('#boxgame').classList.contains('hidden'); }
 function inProgress(m){
-  if(m.type === 'race') return now() < m.startAt + 45000;
+  if(m.type === 'race') return now() < m.startAt + ((m.dur||25) * 1.8 + 12) * 1000;
   if(m.type === 'box'){ const p = boxPlanFor(m); return (m.step|0) < p.steps.length-1; }
   return false;
 }
 
 /* ---------------- HOST (ADMIN) ---------------- */
 const CFG_KEY = 'hr_admin_cfg';
-let cfg = {}, hostGame = 'race', hostAuto = true;
+let cfg = {}, hostGame = 'race';
 const hostStates = {race:null, box:null};
 function gameOfRoom(rm){ return rm === cfg.codes.race ? 'race' : rm === cfg.codes.box ? 'box' : null; }
 function roomOf(g){ return cfg.codes[g]; }
@@ -648,6 +721,7 @@ function startHost(){
   if(cfg.prizes == null) cfg.prizes = '5만원, 5만원, 3만원, 1만원, 1만원';
   if(cfg.title == null) cfg.title = EVENT_TITLE;
   if(cfg.decoy == null) cfg.decoy = 1;
+  if(!cfg.dur || typeof cfg.dur !== 'object') cfg.dur = Object.assign({}, DUR_DEF);
   hostGame = cfg.game === 'box' ? 'box' : 'race';
   lsSet(CFG_KEY, JSON.stringify(cfg));
   show('host');
@@ -661,6 +735,7 @@ function startHost(){
   const changed = ()=>{ updateCount(); saveHost(); clearTimeout(deb); deb = setTimeout(()=>publishLobbyIdle(), 700); };
   for(const id of ['#hNames','#hTitle','#hPrizes']) $(id).addEventListener('input', changed);
   $('#hDecoy').addEventListener('change', changed);
+  $('#hDur').addEventListener('change', ()=>{ cfg.dur[hostGame] = +$('#hDur').value; cfg.updatedAt = Date.now(); saveHost(); publishCfg(); publishLobbyIdle(); });
   const setGame = g => { hostGame = g; state = hostStates[g]; saveHost(); renderGameTab(); };
   $('#tabRace').onclick = ()=>setGame('race');
   $('#tabBox').onclick = ()=>setGame('box');
@@ -679,7 +754,7 @@ function startHost(){
     if(r === b){ err.textContent = '두 게임의 입장번호가 달라야 해요.'; err.classList.remove('hidden'); return; }
     err.classList.add('hidden');
     if(r === cfg.codes.race && b === cfg.codes.box){ toast('바뀐 내용이 없어요'); return; }
-    cfg.codes = {race:r, box:b}; saveHost();
+    cfg.codes = {race:r, box:b}; cfg.updatedAt = Date.now(); saveHost(); publishCfg();
     toast('입장번호를 저장했어요. 다시 연결합니다…');
     setTimeout(()=>location.reload(), 700);
   };
@@ -695,7 +770,7 @@ function startHost(){
   $('#qrBtn').onclick = openQr; $('#hQr').onclick = openQr;
   $('#qrModal').onclick = ()=>$('#qrModal').classList.add('hidden');
 
-  $('#logoutBtn').onclick = ()=>{ lsDel('hr_admin'); location.hash = ''; };
+  $('#logoutBtn').onclick = ()=>{ location.hash = ''; };
   $('#startBtn').onclick = ()=>startGame(hostGame);
   $('#againBtn').onclick = ()=>startGame(state && state.type==='box' ? 'box' : 'race');
   $('#removeBtn').onclick = ()=>{
@@ -705,10 +780,12 @@ function startHost(){
     updateCount(); saveHost(); backToAdmin(); toast('당첨자 '+win.size+'명을 명단에서 뺐어요');
   };
   $('#editBtn').onclick = backToAdmin;
-  $('#bxAuto').onclick = ()=>{ hostAuto = !hostAuto; };
-  $('#bxNext').onclick = ()=>advanceBox();
+  $('#bxAuto').onclick = toggleBoxAuto;
+  $('#bxNext').onclick = advanceBox;
   $('#bxBack').onclick = backToAdmin;
   setInterval(hostBoxTick, 200);
+  $('#enterRoomBtn').onclick = ()=>{ location.hash = roomOf(hostGame); };
+  $('#resumeBtn').onclick = ()=>{ const st = hostStates[hostGame]; if(!st) return; hostDetached = null; state = st; applyState(); };
 
   // 접속자 수 (게임별)
   const seen = {race:new Map(), box:new Map()};
@@ -720,14 +797,43 @@ function startHost(){
       for(const [id,v] of seen[g]){ if(t-v.ts<22000) names.push(v.n||'(이름 없음)'); else seen[g].delete(id); }
       const el = $(g==='race'?'#vRace':'#vBox'); el.textContent = names.length; el.parentElement.title = names.join(', ');
     }
-  }, 2000);
+    const st = hostStates[hostGame];
+    $('#resumeBtn').classList.toggle('hidden', !(st && st.type !== 'lobby' && inProgress(st)));
+  }, 1000);
   chatEnable('방장');
 
   net.onState = onState;
   let first = true;
+  const key = lsGet('hr_admin_key');
+  if(key){
+    net.cfgRoom = 'CFG' + key;
+    let gotCfg = false;
+    net.onCfg = (m)=>{
+      gotCfg = true;
+      if(!m || !m.codes || !validCode(m.codes.race||'') || !validCode(m.codes.box||'') || m.codes.race === m.codes.box) return;
+      if((m.updatedAt||0) > (cfg.updatedAt||0)){
+        const codesChanged = m.codes.race !== cfg.codes.race || m.codes.box !== cfg.codes.box;
+        for(const k of ['names','prizes','title','decoy','codes','dur','updatedAt']) if(m[k] != null) cfg[k] = m[k];
+        lsSet(CFG_KEY, JSON.stringify(cfg));
+        if(codesChanged){ toast('다른 방장 기기의 설정을 불러왔어요'); setTimeout(()=>location.reload(), 600); return; }
+        if(document.activeElement !== $('#hNames')) $('#hNames').value = cfg.names;
+        if(document.activeElement !== $('#hPrizes')) $('#hPrizes').value = cfg.prizes;
+        if(document.activeElement !== $('#hTitle')) $('#hTitle').value = cfg.title;
+        $('#hDecoy').value = String(cfg.decoy); updateCount(); renderGameTab();
+      } else if((m.updatedAt||0) < (cfg.updatedAt||0)) publishCfg();
+    };
+    setTimeout(()=>{ if(!gotCfg) publishCfg(); }, 4000);
+  }
   net.onConnect = ()=>{ if(first){ first=false; setTimeout(()=>{ for(const g of ['race','box']) if(!hostStates[g]) publishLobby(g); }, 1500); } };
   net.connect([cfg.codes.race, cfg.codes.box], true);
 }
+function publishCfg(){
+  if(!net.cfgRoom) return;
+  // 처음 만든 기기의 설정(updatedAt 없음)은 1로 보내서, 기존 방장 기기 설정을 덮어쓰지 않게 함
+  const m = {names:cfg.names, prizes:cfg.prizes, title:cfg.title, decoy:cfg.decoy, codes:cfg.codes, dur:cfg.dur, updatedAt: cfg.updatedAt || 1};
+  net.publish(net.cfgRoom, 'state', m, true);
+}
+let cfgDeb = null;
 let confirmTimer = null;
 function confirmInline(sel){
   const b = $(sel);
@@ -742,13 +848,16 @@ function updateCount(){
   $('#hPrizePreview').textContent = p.length ? '🎁 ' + p.map((x,i)=>(i+1)+'등 '+x).join(' · ') + '  (총 '+p.length+'명 당첨)' : '⚠️ 상품을 1개 이상 넣어 주세요';
 }
 function saveHost(){
+  const before = [cfg.names, cfg.prizes, cfg.title, cfg.decoy].join('\u0001');
   cfg.names = $('#hNames').value; cfg.prizes = $('#hPrizes').value; cfg.title = $('#hTitle').value; cfg.decoy = +$('#hDecoy').value; cfg.game = hostGame;
+  if(before !== [cfg.names, cfg.prizes, cfg.title, cfg.decoy].join('\u0001')){ cfg.updatedAt = Date.now(); clearTimeout(cfgDeb); cfgDeb = setTimeout(publishCfg, 800); }
   lsSet(CFG_KEY, JSON.stringify(cfg));
 }
 function renderGameTab(){
   $('#tabRace').classList.toggle('on', hostGame==='race');
   $('#tabBox').classList.toggle('on', hostGame==='box');
   $('#startBtn').textContent = hostGame==='box' ? '🎁 선물상자 열기 시작!' : '🏁 경마 출발!';
+  fillDur($('#hDur'), hostGame, cfg.dur[hostGame]);
   $('#hCode').textContent = roomOf(hostGame);
   const l = location.origin + location.pathname + '#' + roomOf(hostGame);
   $('#hLink').textContent = l;
@@ -772,9 +881,17 @@ function hostPublish(game, msg){
   lastV[rm] = msg.v;
   net.publish(rm, 'state', msg, true);
   hostStates[game] = msg;
-  if(game === hostGame){ state = msg; applyState(); }
+  if(game === hostGame){ state = msg; if(msg.type === 'lobby' || msg.seed !== hostDetached) applyState(); }
 }
-function publishLobby(game){ const s = hostSettings(); hostPublish(game, {type:'lobby', names:s.names, prizes:s.prizes, winners:s.winners, title:s.title, decoy:s.decoy}); }
+// 게임방(입장번호 화면)에 들어온 방장 기기에서 상태 보내기
+function roomPublish(msg){
+  msg.v = Math.max(Date.now(), (lastV[room]||0)+1); msg.sentAt = Date.now();
+  lastV[room] = msg.v;
+  net.publish(room, 'state', msg, true);
+  state = msg; applyState();
+}
+function publishState(game, msg){ if(role === 'host') hostPublish(game, msg); else { msg.game = game; roomPublish(msg); } }
+function publishLobby(game){ const s = hostSettings(); hostPublish(game, {type:'lobby', names:s.names, prizes:s.prizes, winners:s.winners, title:s.title, decoy:s.decoy, dur:cfg.dur[game]}); }
 function publishLobbyIdle(){ for(const g of ['race','box']){ const st = hostStates[g]; if(!st || st.type==='lobby' || !inProgress(st)) publishLobby(g); } }
 function backToAdmin(){ const g = state && state.type==='box' ? 'box' : state && state.type==='race' ? 'race' : hostGame; hostGame = g; renderGameTab(); publishLobby(g); }
 function startGame(game){
@@ -782,10 +899,14 @@ function startGame(game){
   const err = $('#hErr');
   if(s.names.length < 2){ err.textContent='참가자를 2명 이상 넣어 주세요.'; err.classList.remove('hidden'); $('#results').classList.add('hidden'); show('host'); return; }
   err.classList.add('hidden');
-  hostGame = game; saveHost(); renderGameTab();
-  const base = {names:s.names, prizes:s.prizes, winners:Math.min(s.winners, s.names.length), title:s.title, seed:rand32()};
-  if(game === 'box'){ hostAuto = true; hostPublish('box', Object.assign(base, {type:'box', decoy:s.decoy, step:0, stepAt:Date.now()+1500})); }
-  else hostPublish('race', Object.assign(base, {type:'race', startAt:Date.now()+4500}));
+  hostGame = game; saveHost(); renderGameTab(); hostDetached = null;
+  s.dur = cfg.dur[game];
+  launchGame(game, s);
+}
+function launchGame(game, s){
+  const base = {names:s.names, prizes:s.prizes, winners:Math.min(s.winners, s.names.length), title:s.title, seed:rand32(), dur: DUR_OPTS[game].includes(+s.dur) ? +s.dur : DUR_DEF[game]};
+  if(game === 'box') publishState('box', Object.assign(base, {type:'box', decoy:s.decoy|0, step:0, stepAt:Date.now()+1500, auto:true}));
+  else publishState('race', Object.assign(base, {type:'race', startAt:Date.now()+4500}));
 }
 function currentWinnerNames(){
   if(!state) return [];
@@ -793,20 +914,27 @@ function currentWinnerNames(){
   const sm = simulate(state.names.length, state.seed);
   return sm.order.slice(0, Math.min(state.winners, state.names.length)).map(i=>state.names[i]);
 }
+function drivenBox(){
+  const s = role === 'host' ? hostStates.box : (hostHere ? state : null);
+  return s && s.type === 'box' ? s : null;
+}
 function advanceBox(){
-  if(role!=='host' || !state || state.type!=='box') return;
-  const plan = boxPlanFor(state);
-  if((state.step|0) >= plan.steps.length-1) return;
-  const m = Object.assign({}, state, {step:(state.step|0)+1, stepAt:Date.now()+250});
-  hostPublish('box', m);
+  const s = drivenBox(); if(!s) return;
+  const plan = boxPlanFor(s);
+  if((s.step|0) >= plan.steps.length-1) return;
+  publishState('box', Object.assign({}, s, {step:(s.step|0)+1, stepAt:Date.now()+250}));
+}
+function toggleBoxAuto(){
+  const s = drivenBox(); if(!s) return;
+  publishState('box', Object.assign({}, s, {auto: s.auto === false}));
 }
 function hostBoxTick(){
-  if(role!=='host' || !state || state.type!=='box') return;
-  const plan = boxPlanFor(state);
-  const S = plan.steps[Math.min(state.step|0, plan.steps.length-1)];
-  $('#bxAuto').textContent = hostAuto ? '⏸ 자동 멈춤' : '▶ 자동 진행';
+  const s = drivenBox(); if(!s) return;
+  const plan = boxPlanFor(s);
+  const S = plan.steps[Math.min(s.step|0, plan.steps.length-1)];
+  $('#bxAuto').textContent = s.auto !== false ? '⏸ 자동 멈춤' : '▶ 자동 진행';
   $('#bxNext').disabled = S.k === 'done';
-  if(hostAuto && S.k !== 'done' && now() >= state.stepAt + boxStepDur(S)*1000) advanceBox();
+  if(s.auto !== false && S.k !== 'done' && now() >= s.stepAt + boxStepDur(S)*boxK(s)*1000) advanceBox();
 }
 
 /* ---------------- VIEWER ---------------- */
@@ -826,7 +954,7 @@ function startViewer(code){
   };
   $('#vNameBtn').onclick = ()=>setName($('#vName').value);
   $('#vName').addEventListener('keydown', e=>{ if(e.key==='Enter') setName($('#vName').value); });
-  renderName();
+  renderName(); renderHostCard();
   // 입장 직후 첫 화면: 사용자 이름 만들기 (이 탭에서 한 번만)
   let named = false; try{ named = sessionStorage.getItem('hr_named_'+room) === '1'; }catch(e){}
   if(!named || !guestName){
@@ -851,6 +979,28 @@ function startViewer(code){
   net.onConnect = hi;
   net.connect([room], false);
   setInterval(hi, 8000);
+  if(hostHere){
+    $('#vStart').onclick = ()=>{
+      if(!state || !state.names || state.names.length < 2) return;
+      const g = state.game === 'box' ? 'box' : 'race';
+      launchGame(g, {names:state.names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value});
+    };
+    $('#vAdmin').onclick = ()=>{ location.hash = 'admin'; };
+    $('#againBtn').onclick = ()=>{ $('#results').classList.add('hidden'); $('#vStart').onclick(); };
+    $('#removeBtn').textContent = '➖ 당첨자 빼고 대기실로';
+    $('#removeBtn').onclick = ()=>{
+      if(!state) return;
+      const win = new Set(currentWinnerNames());
+      roomLobby(state.names.filter(n=>!win.has(n)));
+      toast('당첨자 '+win.size+'명을 명단에서 뺐어요');
+    };
+    $('#editBtn').textContent = '🏠 같은 명단으로 대기실로';
+    $('#editBtn').onclick = ()=>{ if(state) roomLobby(state.names); };
+    $('#bxAuto').onclick = toggleBoxAuto;
+    $('#bxNext').onclick = advanceBox;
+    $('#bxBack').classList.add('hidden');
+    setInterval(hostBoxTick, 200);
+  }
   $('#closeResBtn').onclick = ()=>{ $('#results').classList.add('hidden'); resultsDismissed = true; };
   setTimeout(()=>{ if(!state) $('#vWait').textContent = '방장 화면을 기다리는 중… 입장번호가 맞는지 확인해 주세요.'; }, 6000);
 }
@@ -870,6 +1020,25 @@ function renderLobby(){
     box.appendChild(c);
   }
   $('#vListCard').classList.toggle('hidden', !state.names.length);
+  renderHostCard();
+}
+function roomLobby(names){
+  const g = state.game === 'box' ? 'box' : 'race';
+  publishState(g, {type:'lobby', names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value || state.dur});
+}
+function renderHostCard(){
+  const c = $('#vHost');
+  c.classList.toggle('hidden', !hostHere);
+  if(!hostHere) return;
+  const g = state && state.game === 'box' ? 'box' : 'race';
+  const ok = !!(state && state.names && state.names.length >= 2);
+  $('#vHostGame').textContent = state ? GAMES[g].icon + ' ' + GAMES[g].name : '';
+  $('#vStart').textContent = g === 'box' ? '🎁 선물상자 열기 시작!' : '🏁 경마 출발!';
+  $('#vStart').disabled = !ok;
+  const curDur = +$('#vDur').value, want = state && state.dur ? +state.dur : DUR_DEF[g];
+  if($('#vDur').dataset.g !== g || (state && state.type === 'lobby' && state.dur && curDur !== want && document.activeElement !== $('#vDur'))){ fillDur($('#vDur'), g, want); $('#vDur').dataset.g = g; }
+  $('#vHostInfo').textContent = ok ? '이 화면에서 시작하면 들어와 있는 모든 관중 화면에서 동시에 시작돼요. 방장님도 관중처럼 같이 보면 돼요!'
+    : '관리 화면에서 명단(2명 이상)을 먼저 넣어 주세요. 관리 화면이 이 게임방 번호로 열려 있어야 해요.';
 }
 function renderName(){
   const has = !!guestName;
@@ -953,6 +1122,24 @@ $('#chatFab').onclick = ()=>{ chat.open = true; applyChatMode(); $('#chatPeek').
 $('#chatClose').onclick = ()=>{ chat.open = false; applyChatMode(); };
 addEventListener('resize', ()=>{ if(chat.on) applyChatMode(); });
 
+/* ---------------- leaving ---------------- */
+function doLeave(){
+  $('#leaveModal').classList.add('hidden');
+  if(role === 'host'){ if(state && state.seed) hostDetached = state.seed; leaveGame(); return; }
+  location.hash = '';
+}
+for(const b of document.querySelectorAll('[data-leave]')) b.onclick = ()=>{
+  const live = state && state.type !== 'lobby' && inProgress(state);
+  if(!live){ doLeave(); return; }
+  $('#leaveMsg').innerHTML = role === 'host'
+    ? '관리 화면으로 돌아가도 진행 중인 게임은 계속돼요.<br>관리 화면의 「진행 중인 게임 화면 보기」로 다시 볼 수 있어요.'
+    : '나가셔도 진행 중인 게임은 계속돼요.<br>같은 입장번호로 언제든 다시 들어올 수 있어요.';
+  $('#leaveModal').classList.remove('hidden');
+};
+$('#leaveYes').onclick = doLeave;
+$('#leaveNo').onclick = ()=>$('#leaveModal').classList.add('hidden');
+$('#leaveModal').onclick = e=>{ if(e.target.id === 'leaveModal') $('#leaveModal').classList.add('hidden'); };
+
 /* ---------------- shared game helpers ---------------- */
 let resultsShownFor = '', resultsDismissed = false, wakeLock = null;
 function keepAwake(){ try{ if(navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(l=>{ wakeLock=l; l.addEventListener('release',()=>wakeLock=null); }).catch(()=>{}); }catch(e){} }
@@ -978,9 +1165,10 @@ function showWinners(rows, title, cap, celebrate){
     const pz = document.createElement('div'); pz.className='p'; pz.textContent = r.prize; d.append(pz);
     list.appendChild(d);
   });
-  $('#resHost').classList.toggle('hidden', role!=='host');
+  $('#resHost').classList.toggle('hidden', !(role==='host' || hostHere));
   $('#resViewer').classList.toggle('hidden', role==='host');
   $('#results').classList.remove('hidden');
+  $('#leaveModal').classList.add('hidden');
   if(celebrate) confetti(180);
 }
 
@@ -990,7 +1178,7 @@ let sim = null, simKey = '', rafOn = false, W = 0, H = 0, laneH = 24, dpr = 1, l
 
 function enterRace(){
   const key = state.seed + ':' + state.names.length;
-  if(key !== simKey){ sim = simulate(state.names.length, state.seed); simKey = key; resultsDismissed = false; resultsShownFor=''; $('#results').classList.add('hidden'); stopConfetti(); }
+  if(key !== simKey){ sim = simulate(state.names.length, state.seed); sim.k = raceK(state, sim); simKey = key; resultsDismissed = false; resultsShownFor=''; $('#results').classList.add('hidden'); stopConfetti(); }
   refreshMe();
   bRaf = false;
   $('#raceTitle').textContent = state.title || EVENT_TITLE;
@@ -1200,11 +1388,12 @@ function updateLive(t){
 
 function frame(){
   if(!rafOn || !state || state.type !== 'race'){ rafOn = false; $('#countdown').classList.add('hidden'); lastCd=''; return; }
-  const t = (now() - state.startAt)/1000;
+  const tReal = (now() - state.startAt)/1000;
+  const t = tReal > 0 ? tReal / sim.k : tReal;     // 게임 시간 설정에 맞춘 재생 속도
   draw(t);
   const cd = $('#countdown');
   let cdTxt = '';
-  if(t < -3) cdTxt = 'wait'; else if(t < 0) cdTxt = String(Math.ceil(-t)); else if(t < 0.9) cdTxt = 'GO';
+  if(tReal < -3) cdTxt = 'wait'; else if(tReal < 0) cdTxt = String(Math.ceil(-tReal)); else if(tReal < 0.9) cdTxt = 'GO';
   if(cdTxt !== lastCd){
     lastCd = cdTxt;
     if(!cdTxt) cd.classList.add('hidden');
@@ -1221,11 +1410,11 @@ function frame(){
   const nowMs = performance.now();
   if(nowMs - lastLive > 250){ lastLive = nowMs; updateLive(t); announceFalls(t); }
   const Wn = Math.min(state.winners, state.names.length);
-  const resAt = sim.fin[sim.order[Wn-1]] + 2.0;
+  const resAt = sim.fin[sim.order[Wn-1]] + 2.0/sim.k;
   if(t >= resAt && resultsShownFor !== simKey){
     resultsShownFor = simKey;
     if(!resultsDismissed){
-      const rows = sim.order.slice(0, Wn).map((idx, r)=>({medal: MEDAL[r] || (r+1)+'등', name: state.names[idx], sub: sim.fin[idx].toFixed(2)+'초', prize: prizeOf(r)}));
+      const rows = sim.order.slice(0, Wn).map((idx, r)=>({medal: MEDAL[r] || (r+1)+'등', name: state.names[idx], sub: (sim.fin[idx]*sim.k).toFixed(2)+'초', prize: prizeOf(r)}));
       showWinners(rows, '🏆 경마 결과 발표', '상품 '+Wn+'개의 주인공! 축하합니다 🎉', t - resAt < 5);
     }
   }
@@ -1243,7 +1432,7 @@ function enterBox(){
   rafOn = false; $('#countdown').classList.add('hidden');
   $('#boxTitle').textContent = state.title || EVENT_TITLE;
   document.title = '🎁 ' + (state.title||EVENT_TITLE);
-  $('#boxCtl').classList.toggle('hidden', role!=='host');
+  $('#boxCtl').classList.toggle('hidden', !(role==='host' || hostHere));
   show('boxgame');
   $('#boxCap').textContent = ''; bCap = '';
   layoutBox(); keepAwake();
@@ -1321,7 +1510,7 @@ function boxFrame(){
   if(!bRaf || !state || state.type !== 'box'){ bRaf = false; return; }
   const plan = boxPlanFor(state);
   const k = Math.min(state.step|0, plan.steps.length-1), S = plan.steps[k];
-  const el = (now() - state.stepAt)/1000;
+  const el = (now() - state.stepAt)/1000 / boxK(state);
   let closed = 0;
   for(let i=0;i<bEls.length;i++){
     const c = boxClass(plan, i, k, el, S);
@@ -1380,13 +1569,20 @@ function route(){
   const t2 = document.createElement('em'); t2.textContent = '송년회 추첨 대회';
   $('#homeTitle').append(t1, document.createElement('br'), t2);
   document.title = EVENT_TITLE;
+  $('#homeAdmin').classList.toggle('hidden', !hostHere);
+  $('#homeAdminGo').onclick = ()=>{ location.hash = 'admin'; };
+  $('#homeAdminOff').onclick = ()=>{ lsDel('hr_admin'); lsDel('hr_admin_key'); location.reload(); };
   const err = $('#joinErr');
   const join = async ()=>{
     const c = $('#joinCode').value.trim().toUpperCase();
     err.classList.add('hidden');
     let isAdmin = false;
     try{ isAdmin = (await sha256hex('hoesik:'+c)) === ADMIN_HASH; }catch(e){ isAdmin = false; }
-    if(isAdmin){ lsSet('hr_admin','1'); location.hash = 'admin'; return; }
+    if(isAdmin){
+      lsSet('hr_admin','1');
+      try{ lsSet('hr_admin_key', (await sha256hex('hoesik-cfg:'+c)).slice(0,20)); }catch(e){}
+      location.hash = 'admin'; return;
+    }
     if(!validCode(c)){ err.textContent = '입장번호를 확인해 주세요.'; err.classList.remove('hidden'); return; }
     location.hash = c;
   };
