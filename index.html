@@ -125,6 +125,14 @@ body.chat-side #raceFlash{left:calc(50% - 150px)}
 .enter2 .btn{font-size:18px;padding:16px 10px;white-space:normal;line-height:1.35}
 .enter2 .btn span{display:block;font-size:14px;font-weight:700;opacity:.9;letter-spacing:2px}
 @media (max-width:520px){.enter2{grid-template-columns:1fr}}
+#stopModal{position:fixed;inset:0;background:rgba(65,64,66,.55);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
+#stopModal .lm{background:#fff;border-radius:12px;padding:22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+#stopModal .lm b{display:block;font-size:19px;margin-bottom:4px}
+#stopModal .lm p{margin:6px 0 18px;line-height:1.6;color:var(--dgray)}
+#stopModal .row{justify-content:center}
+.stopbtn{background:var(--dgray)!important;color:#fff!important;border-color:var(--dgray)!important}
+#toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:31;background:var(--dgray);color:#fff;padding:12px 20px;border-radius:999px;font-weight:800;font-size:16px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:90vw;text-align:center}
+body.chat-side #toast{left:calc((100% - 300px)/2)}
 #renameModal{position:fixed;inset:0;background:rgba(65,64,66,.55);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #renameModal.hidden{display:none}
 #renameModal .lm{background:#fff;border-radius:12px;padding:22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.2)}
@@ -333,6 +341,7 @@ body.chat-side #whoPop{right:312px}
         <select id="hDance"></select></div>
         <button class="btn go block" id="startBtn" style="margin-top:12px">🏁 출발!</button>
         <button class="btn primary block hidden" id="resumeBtn" style="margin-top:8px">▶ 진행 중인 게임 화면 보기</button>
+        <button class="btn block stopbtn hidden" data-stop style="margin-top:8px">⏹ 진행 중인 게임 중지</button>
         <button class="btn block" id="enterRoomBtn" style="margin-top:8px">🎮 이 게임방에 방장으로 들어가기</button>
         <div class="err hidden" id="hErr"></div>
         <p class="muted tiny" style="margin:14px 0 0;line-height:1.7" id="hHelp"></p>
@@ -408,6 +417,7 @@ body.chat-side #whoPop{right:312px}
       <span class="pill" id="myRank" style="display:none"></span>
       <span class="pill vcount">👀 0명</span>
       <button class="btn small renamebtn viewer-only hidden" data-rename title="이름 바꾸기">✏️</button>
+      <button class="btn small stopbtn hidden" data-stop title="방장: 게임 중지">⏹ 중지</button>
       <button class="btn leavebtn" data-leave>나가기</button>
     </div>
     <div id="live"></div>
@@ -424,6 +434,7 @@ body.chat-side #whoPop{right:312px}
       <span class="pill" id="boxLeft"></span>
       <span class="pill vcount">👀 0명</span>
       <button class="btn small renamebtn viewer-only hidden" data-rename title="이름 바꾸기">✏️</button>
+      <button class="btn small stopbtn hidden" data-stop title="방장: 게임 중지">⏹ 중지</button>
       <button class="btn leavebtn" data-leave>나가기</button>
     </div>
     <div id="boxCap"></div>
@@ -472,6 +483,12 @@ body.chat-side #whoPop{right:312px}
 <div id="chatPeek" class="hidden"></div>
 <div id="floaters"></div>
 
+<div id="toast" class="hidden"></div>
+<div id="stopModal" class="hidden"><div class="lm">
+  <b>⏹ 게임을 중지할까요?</b>
+  <p>결과 없이 모든 화면이 대기실로 돌아가요.<br>같은 명단으로 다시 시작할 수 있어요.</p>
+  <div class="row"><button class="btn" id="stopNo">계속 진행</button><button class="btn primary" id="stopYes">중지하기</button></div>
+</div></div>
 <div id="renameModal" class="hidden"><div class="lm">
   <b>✏️ 이름 바꾸기</b>
   <input id="rnName" type="text" maxlength="20" placeholder="새 이름" autocomplete="nickname">
@@ -843,7 +860,10 @@ function onState(msg, retained, rm){
   if(role === 'viewer'){
     if(!retained && typeof msg.sentAt === 'number'){ const off = msg.sentAt - Date.now(); if(Math.abs(off) > 1500) clockOffset = off; }
     if(sameBoxStep(msg, state)) return;           // 방장 기기 여러 대가 같은 단계를 동시에 넘긴 경우
-    state = msg; if(!naming) applyState(); return;
+    const wasGame = state && state.type !== 'lobby';
+    state = msg; if(!naming) applyState();
+    if(!retained && msg.type === 'lobby' && msg.stopped && wasGame){ showToast('⏹ 방장이 게임을 중지했어요. 곧 다시 시작해요!', 4500); chatSysNow('⏹ 방장이 게임을 중지했어요'); }
+    return;
   }
   // host(관리 화면): 다른 기기/새로고침으로 받은 상태
   const g = gameOfRoom(rm); if(!g) return;
@@ -855,6 +875,7 @@ function onState(msg, retained, rm){
     const nm = msg.names.join('\n');
     if(nm !== parseNames($('#hNames').value).join('\n') && document.activeElement !== $('#hNames')){ $('#hNames').value = nm; updateCount(); saveHost(); setTimeout(publishLobbyIdle, 300); }
     if(g === hostGame && inGameView()){ state = msg; leaveGame(); }
+    if(msg.stopped) showToast('⏹ ' + (g === 'race' ? '경마' : '선물상자') + ' 게임이 중지됐어요 (게임방의 방장 기기에서 중지)', 4500);
     return;
   }
   if(g !== hostGame || msg.seed === hostDetached) return;
@@ -1440,6 +1461,26 @@ setInterval(sndBtnRender, 1500);
 $('#chatFab').onclick = ()=>{ chat.open = true; applyChatMode(); $('#chatPeek').classList.add('hidden'); setTimeout(()=>{ const l=$('#chatList'); l.scrollTop=l.scrollHeight; }, 30); };
 $('#chatClose').onclick = ()=>{ chat.open = false; applyChatMode(); };
 addEventListener('resize', ()=>{ if(chat.on) applyChatMode(); });
+
+/* ---------------- 방장: 게임 중지 ---------------- */
+function showToast(text, ms){
+  const t = $('#toast'); t.textContent = text; t.classList.remove('hidden');
+  clearTimeout(t._t); t._t = setTimeout(()=>t.classList.add('hidden'), ms || 3500);
+}
+function stopTarget(){ return role === 'host' ? hostStates[hostGame] : (hostHere ? state : null); }
+function canStop(){ const st = stopTarget(); return !!(st && st.type !== 'lobby' && inProgress(st)); }
+setInterval(()=>{ const ok = canStop(); for(const b of document.querySelectorAll('[data-stop]')) b.classList.toggle('hidden', !ok); if(!ok) $('#stopModal').classList.add('hidden'); }, 400);
+for(const b of document.querySelectorAll('[data-stop]')) b.onclick = ()=>{ if(canStop()) $('#stopModal').classList.remove('hidden'); };
+$('#stopNo').onclick = ()=>$('#stopModal').classList.add('hidden');
+$('#stopYes').onclick = ()=>{
+  $('#stopModal').classList.add('hidden');
+  if(!canStop()) return;
+  const st = stopTarget(), g = st.type === 'box' ? 'box' : 'race';
+  hostDetached = null;
+  publishState(g, {type:'lobby', names:st.names, prizes:st.prizes, winners:st.winners || (st.prizes||[]).length, title:st.title, decoy:st.decoy|0, dur:st.dur, rev:st.rev, dance:st.dance, stopped:1});
+  showToast('⏹ 게임을 중지했어요. 모두 대기실로 돌아갔어요.');
+  chatSysNow('⏹ 방장이 게임을 중지했어요');
+};
 
 /* ---------------- leaving ---------------- */
 function doLeave(){
