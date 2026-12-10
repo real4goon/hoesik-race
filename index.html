@@ -337,7 +337,7 @@ body.chat-side #whoPop{right:312px}
   <img src="logo.png" class="logo-img" alt="한림대학교성심병원" style="margin-top:12px">
   <div class="kicker" id="nsKicker" style="margin-top:22px">입장번호</div>
   <h1 class="title">사용자 이름을<br><em>만들어 주세요</em></h1>
-  <p class="sub">관중 채팅에 이 이름으로 보여요. 자유롭게 정하세요!</p>
+  <p class="sub">관전하기 위한 이름입니다. 자유롭게 써 주세요!<br>관중 채팅과 접속자 명단에 이 이름으로 보여요.</p>
   <div class="card">
     <label class="lbl" for="nsName">사용자 이름</label>
     <input id="nsName" type="text" maxlength="20" placeholder="예: 원무팀막내, 심사왕" autocomplete="nickname" style="font-size:20px;font-weight:700">
@@ -717,12 +717,15 @@ function boxK(st){
 /* ---------------- network (two public brokers in parallel) ---------------- */
 const net = {
   clients: [], rooms: [], cfgRoom: null, onCfg: null, onState: null, onHi: null, onConnect: null,
+  willHi: null,   // {room, id}: 연결이 끊기면 브로커가 대신 퇴장 신호를 보냄
   connect(rooms, wantHi){
     this.rooms = rooms;
     if(typeof mqtt === 'undefined'){ setNet(false, '실시간 서버 로드 실패'); return; }
     for(const url of BROKERS){
       let c;
-      try{ c = mqtt.connect(url, {clientId:'hr_'+rand32().toString(36)+rand32().toString(36), clean:true, keepalive:30, reconnectPeriod:4000, connectTimeout:10000}); }catch(e){ continue; }
+      const opts = {clientId:'hr_'+rand32().toString(36)+rand32().toString(36), clean:true, keepalive:20, reconnectPeriod:4000, connectTimeout:10000};
+      if(this.willHi) opts.will = {topic: BASE + this.willHi.room + '/hi', payload: JSON.stringify({id:this.willHi.id, bye:1}), qos:0, retain:false};
+      try{ c = mqtt.connect(url, opts); }catch(e){ continue; }
       c.on('connect', ()=>{
         for(const r of rooms){ c.subscribe(BASE+r+'/state', {qos:1}); c.subscribe(BASE+r+'/chat', {qos:0}); if(wantHi) c.subscribe(BASE+r+'/hi', {qos:0}); }
         if(net.cfgRoom) c.subscribe(BASE+net.cfgRoom+'/state', {qos:1});
@@ -775,8 +778,22 @@ function presenceList(map, onLeave){
   return names;
 }
 const presenceSince = Date.now();
+// 퇴장 알림은 5초 기다렸다가 띄움: 그 사이 다시 붙으면(잠깐 끊김) 입장·퇴장 둘 다 생략
+const pendingLeave = new Map();
+function noticeLeave(key, text){
+  clearTimeout(pendingLeave.get(key));
+  pendingLeave.set(key, setTimeout(()=>{ pendingLeave.delete(key); chatSys(text); }, 5000));
+}
+function noticeJoin(key, text){
+  if(pendingLeave.has(key)){ clearTimeout(pendingLeave.get(key)); pendingLeave.delete(key); return; }
+  chatSys(text);
+}
 function chatSys(text){
   if(Date.now() - presenceSince < 7000) return;      // 들어온 직후엔 기존 접속자 알림 생략
+  if(typeof chatVisible === 'function' && !chatVisible() && chat.on){
+    const pk = $('#chatPeek'); pk.textContent = text; pk.classList.remove('hidden');
+    clearTimeout(chat.peekT); chat.peekT = setTimeout(()=>pk.classList.add('hidden'), 3500);
+  }
   const list = $('#chatList');
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   const d = document.createElement('div'); d.className = 'cl sys'; d.textContent = text;
@@ -959,8 +976,8 @@ function startHost(){
   // 접속자 수 (게임별)
   const seen = {race:new Map(), box:new Map()};
   const tag = g => g === 'race' ? '[🏇 경마] ' : '[🎁 선물상자] ';
-  const joinG = g => n => chatSys('👋 ' + tag(g) + (n || '관중') + '님이 들어왔어요');
-  const leaveG = g => n => chatSys('🚪 ' + tag(g) + (n || '관중') + '님이 나갔어요');
+  const joinG = g => (n, id) => noticeJoin(g+id, '👋 ' + tag(g) + (n || '관중') + '님이 들어왔어요');
+  const leaveG = g => (n, id) => noticeLeave(g+id, '🚪 ' + tag(g) + (n || '관중') + '님이 나갔어요');
   net.onHi = (m, rm) => { const g = gameOfRoom(rm); if(g) presenceAdd(seen[g], m, joinG(g), leaveG(g)); };
   setInterval(()=>{
     const grp = [];
@@ -1132,9 +1149,11 @@ function startViewer(code){
   $('#vKicker').textContent = '입장번호 ' + room;
   $('#vTitle').textContent = EVENT_TITLE;
   guestName = (lsGet('hr_name') || '').trim();
-  const hi = ()=>{ presenceAdd(roomSeen, {id:myId, n:guestName}); if(net.connected()) net.publish(room, 'hi', {id:myId, n:guestName}, false); };
-  const onJoin = (n, id) => { if(id !== myId) chatSys('👋 ' + (n || '관중') + '님이 들어왔어요'); };
-  const onLeave = (n, id) => { if(id !== myId) chatSys('🚪 ' + (n || '관중') + '님이 나갔어요'); };
+  // 이름을 정하기 전에는 접속 신호를 보내지 않음 (이름 없는 입장 알림 방지)
+  const hi = ()=>{ if(naming || !guestName) return; presenceAdd(roomSeen, {id:myId, n:guestName}); if(net.connected()) net.publish(room, 'hi', {id:myId, n:guestName}, false); };
+  const onJoin = (n, id) => { if(id !== myId) noticeJoin(id, '👋 ' + (n || '관중') + '님이 들어왔어요'); };
+  const onLeave = (n, id) => { if(id !== myId) noticeLeave(id, '🚪 ' + (n || '관중') + '님이 나갔어요'); };
+  net.sendBye = ()=>{ try{ net.publish(room, 'hi', {id:myId, bye:1}, false); }catch(e){} };
   net.onHi = (m) => { presenceAdd(roomSeen, m, onJoin, onLeave); };
   const showCount = ()=>{
     const names = presenceList(roomSeen, onLeave);
@@ -1143,7 +1162,7 @@ function startViewer(code){
     const w = $('#vHostWho'); if(w) w.textContent = '👀 지금 ' + names.length + '명 접속 중 · ' + names.join(', ');
   };
   setInterval(showCount, 1000);
-  addEventListener('pagehide', ()=>{ try{ net.publish(room, 'hi', {id:myId, bye:1}, false); }catch(e){} });
+  addEventListener('pagehide', ()=>net.sendBye());
   const setName = n => {
     n = String(n||'').trim().slice(0,20);
     if(!n){ $('#vNameNote').textContent = '이름을 적어 주세요.'; return; }
@@ -1181,6 +1200,7 @@ function startViewer(code){
   } else chatEnable(guestName);
   net.onState = onState;
   net.onConnect = hi;
+  net.willHi = {room, id:myId};
   net.connect([room], true);
   setInterval(hi, HI_EVERY);
   if(hostHere){
@@ -1372,6 +1392,7 @@ addEventListener('resize', ()=>{ if(chat.on) applyChatMode(); });
 function doLeave(){
   $('#leaveModal').classList.add('hidden');
   if(role === 'host'){ if(state && state.seed) hostDetached = state.seed; leaveGame(); return; }
+  if(net.sendBye){ net.sendBye(); setTimeout(()=>{ location.hash = ''; }, 350); return; }
   location.hash = '';
 }
 for(const b of document.querySelectorAll('[data-leave]')) b.onclick = ()=>{
