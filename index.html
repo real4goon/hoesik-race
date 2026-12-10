@@ -192,6 +192,8 @@ body.chat-side #host.wrap{max-width:none}
 .chat-react button:active{transform:scale(.92);background:var(--lpink)}
 .chat-form{display:flex;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
 .chat-form input{padding:10px;font-size:15px}
+#sndBtn{position:fixed;left:12px;bottom:16px;z-index:9;border:1px solid var(--lgray);background:rgba(255,255,255,.95);color:var(--dgray);border-radius:999px;padding:9px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.08)}
+#sndBtn.off{color:var(--gray)}
 #chatFab{position:fixed;right:16px;bottom:16px;z-index:9;width:56px;height:56px;border-radius:50%;border:0;background:var(--pink);color:#fff;font-size:24px;box-shadow:0 6px 18px rgba(232,113,134,.45);cursor:pointer}
 #chatBadge{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;border-radius:11px;background:var(--dgray);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}
 #chatPeek{position:fixed;right:80px;bottom:24px;z-index:9;max-width:min(60vw,320px);background:var(--dgray);color:#fff;padding:8px 12px;border-radius:12px 12px 2px 12px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity .3s}
@@ -246,6 +248,11 @@ body.chat-side #host.wrap{max-width:none}
         <div class="coderow"><span class="gname">🎁 2. 선물상자</span><input id="codeBox" type="text" maxlength="8" autocomplete="off"><span class="pill">👀 <b id="vBox">0</b>명</span></div>
         <div class="row wrapr"><button class="btn small primary" id="codeSave">입장번호 저장</button><span class="muted tiny">숫자·영문 4~8자리 · 0330은 방장용이라 쓸 수 없어요</span></div>
         <div class="err hidden" id="codeErr"></div>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--lgray)">
+          <div class="muted tiny" style="line-height:1.6">노트북·폰 등 방장 기기가 여러 대면 입장번호·명단·상품이 자동으로 맞춰져요. 기기마다 다르게 보이면, <b>맞는 기기</b>에서 아래 버튼을 한 번 눌러 주세요.</div>
+          <div class="row wrapr" style="margin-top:8px"><button class="btn small" id="syncPush">📤 이 기기 설정으로 모든 방장 기기 맞추기</button></div>
+          <div class="muted tiny" id="syncNote" style="margin-top:6px"></div>
+        </div>
       </div>
 
       <div class="card">
@@ -254,6 +261,12 @@ body.chat-side #host.wrap{max-width:none}
         <div class="row wrapr" style="justify-content:space-between;margin-top:8px">
           <span class="muted tiny">같은 이름은 자동으로 번호가 붙어요</span>
           <div class="row"><button class="btn small" id="sampleBtn">예시 넣기</button><button class="btn small" id="clearBtn">비우기</button></div>
+        </div>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--lgray)">
+          <label class="lbl" for="rosterName">💾 명단 저장 · 지금 명단을 이름 붙여 저장하고, 누르면 불러와요</label>
+          <div class="row"><input id="rosterName" type="text" maxlength="20" placeholder="예: 전체, 심사팀, 원무팀, 2차"><button class="btn small primary" id="rosterSave">저장</button></div>
+          <div class="chips" id="rosterList" style="margin-top:8px"></div>
+          <div class="muted tiny" id="rosterNote" style="margin-top:4px">저장한 명단은 다른 방장 기기와 새로 배포한 뒤에도 그대로 남아요.</div>
         </div>
       </div>
 
@@ -419,6 +432,7 @@ body.chat-side #host.wrap{max-width:none}
   </div>
   <form class="chat-form" id="chatForm" autocomplete="off"><input id="chatInput" type="text" maxlength="60" placeholder="응원 한마디!"><button class="btn primary small" type="submit">전송</button></form>
 </aside>
+<button id="sndBtn" class="hidden" type="button">🔇 소리 켜기</button>
 <button id="chatFab" class="hidden" aria-label="채팅 열기">💬<span id="chatBadge" class="hidden">0</span></button>
 <div id="chatPeek" class="hidden"></div>
 <div id="floaters"></div>
@@ -445,9 +459,12 @@ const ADMIN_HASH = '660e7a202a7aa79f8fa820cf1233a48e12e7d8e7224c29d0adde324d954d
 const BASE = 'hoesik-race/v1/';
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const HZ = 30;
+const REVEAL_AT = 2.6;    // 선물상자: 후보 상자가 한꺼번에 열리는 시점(초, 드럼롤 뒤)
 const FALL_PROB = 0.10;   // 경마: 넘어질 확률 (말마다)
 const FALL_SEC = 2.2;     // 넘어져서 멈춰 있는 시간(초)
-const RAGE_SEC = 3.2;     // 일어난 뒤 분노의 질주 시간(초)
+const RAGE_SEC = 3.2;
+const REV_SEC = 2.0;      // 역주행 시간(초) · 경주마다 1마리
+const REV_RAGE_SEC = 5.0; // 역주행 뒤 분노의 질주(초) — 5등 안에 들 확률이 다른 말과 같아지도록
 const GAMES = {race:{icon:'🏇', name:'경마 게임'}, box:{icon:'🎁', name:'선물상자'}};
 const LETTERS = [
   '이 편지는 송년회에서 시작되어… 받는 분은 내년에 칼퇴가 늘어납니다 🍀',
@@ -470,7 +487,7 @@ function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
 function rand32(){ try{ return crypto.getRandomValues(new Uint32Array(1))[0]; }catch(e){ return (Math.random()*4294967296)>>>0; } }
 function toast(msg){ const d=document.createElement('div'); d.className='toast'; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(),2600); }
-function show(id){ for(const s of ['home','namestep','host','lobby','race','boxgame']) $('#'+s).classList.toggle('hidden', s!==id); if(chat.on) applyChatMode(); }
+function show(id){ for(const s of ['home','namestep','host','lobby','race','boxgame']) $('#'+s).classList.toggle('hidden', s!==id); if(chat.on) applyChatMode(); if(id !== 'race' && id !== 'boxgame') bgmStop(); if(typeof sndPlace === 'function') sndPlace(); }
 function validCode(c){ return /^[A-Z0-9]{4,8}$/.test(c) && c !== '0330' && c !== 'ADMIN'; }
 async function sha256hex(s){
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
@@ -502,6 +519,9 @@ function simulate(n, seed){
   }
   // 꽈당: 말마다 FALL_PROB 확률로 경주 중간(20~85% 지점) 어딘가에서 넘어짐
   for(const r of R){ const f = rnd(), at = 0.2 + rnd()*0.65; r.fallAt = f < FALL_PROB ? at : 9; }
+  // 역주행: 경주마다 1마리가 25~60% 지점에서 갑자기 뒤로 달림
+  const revI = Math.floor(rnd()*n), revAt = 0.25 + rnd()*0.35;
+  R[revI].revAt = revAt;
   const pos = R.map(()=>[0]);
   const events = R.map(()=>[]);
   let tick = 0, tailUntil = 0;
@@ -519,7 +539,17 @@ function simulate(n, seed){
         r.ev = 1; r.evEnd = tick + Math.floor(HZ*RAGE_SEC); r.spd = base*0.8;
         events[i].push([tick, r.evEnd, 1]);
       }
+      if(r.ev === 4 && tick >= r.evEnd){
+        // 정신 차리고 다시 앞으로, 분노의 질주!
+        r.ev = 1; r.evEnd = tick + Math.floor(HZ*REV_RAGE_SEC); r.spd = base*0.6;
+        events[i].push([tick, r.evEnd, 1]);
+      }
       if(r.ev && tick >= r.evEnd) r.ev = 0;
+      if(r.revAt && r.ev !== 3 && r.pos >= r.revAt){
+        r.revAt = 0; r.ev = 4; r.evEnd = tick + Math.floor(HZ*REV_SEC);
+        events[i].push([tick, r.evEnd, 4]);
+      }
+      if(r.ev === 4){ r.spd = -base*0.55; r.pos = Math.max(0, r.pos + r.spd/HZ); pos[i].push(r.pos); continue; }
       if(r.pos >= r.fallAt){
         r.fallAt = 9; r.ev = 3; r.evEnd = tick + Math.floor(HZ*FALL_SEC); r.spd = 0;
         events[i].push([tick, r.evEnd, 3]);
@@ -581,7 +611,7 @@ function buildBoxPlan(n, prizes, seed, decoyPer){
   const openAt = new Array(n).fill(null);
   steps.forEach((s,si)=>{
     if(s.k==='open') s.boxes.forEach((b,j)=>openAt[b]={step:si, delay:0.7+0.12*j});
-    if(s.k==='reveal') s.boxes.forEach((b,j)=>openAt[b]={step:si, delay:1.8*j+1.2});
+    if(s.k==='reveal') s.boxes.forEach((b,j)=>openAt[b]={step:si, delay:REVEAL_AT});   // 후보 상자(상품권+행운의 편지) 동시 개봉
   });
   const winnersByPrize = []; for(let p=0;p<P;p++) winnersByPrize.push(perm[p]);
   return {prizeOf, letter, steps, openAt, winnersByPrize, P};
@@ -591,11 +621,11 @@ function boxStepDur(S){
     case 'intro': return 3.2;
     case 'open': return 0.7 + 0.12*(S.boxes.length-1) + (S.boxes.length===1 ? 3.6 : 1.9);
     case 'tease': return 3.6;
-    case 'reveal': return 1.8*(S.boxes.length-1) + 1.2 + 3.2;
+    case 'reveal': return REVEAL_AT + 3.8;
     default: return 1e9;
   }
 }
-let bPlanCache = {key:'', plan:null};
+let bPlanCache = {key:'', plan:null}, bSndStep = '';
 function boxPlanFor(s){
   const key = s.seed+':'+s.names.length+':'+(s.decoy|0)+':'+s.prizes.join('|');
   if(bPlanCache.key !== key) bPlanCache = {key, plan: buildBoxPlan(s.names.length, s.prizes, s.seed, s.decoy|0)};
@@ -623,7 +653,7 @@ function boxK(st){
   if(!st.dur) return 1;
   const plan = boxPlanFor(st);
   if(plan._natural == null){ let t = 0; for(const S of plan.steps) if(S.k !== 'done') t += boxStepDur(S); plan._natural = t; }
-  const overhead = 1.5 + 0.25*(plan.steps.length-2);
+  const overhead = 0.25*(plan.steps.length-2);
   return Math.max(0.35, (st.dur - overhead) / plan._natural);
 }
 
@@ -638,6 +668,7 @@ const net = {
       try{ c = mqtt.connect(url, {clientId:'hr_'+rand32().toString(36)+rand32().toString(36), clean:true, keepalive:30, reconnectPeriod:4000, connectTimeout:10000}); }catch(e){ continue; }
       c.on('connect', ()=>{
         for(const r of rooms){ c.subscribe(BASE+r+'/state', {qos:1}); c.subscribe(BASE+r+'/chat', {qos:0}); if(wantHi) c.subscribe(BASE+r+'/hi', {qos:0}); }
+        if(net.cfgRoom) c.subscribe(BASE+net.cfgRoom+'/state', {qos:1});
         net.status(); if(net.onConnect) net.onConnect();
       });
       c.on('close', ()=>net.status());
@@ -742,14 +773,20 @@ function genNumCode(avoid){ let c; do{ c = String(1000 + rand32()%9000); }while(
 function startHost(){
   role = 'host';
   try{ cfg = JSON.parse(lsGet(CFG_KEY)||'{}') || {}; }catch(e){ cfg = {}; }
+  let freshCodes = false;
   if(!cfg.codes || !validCode(cfg.codes.race||'') || !validCode(cfg.codes.box||'') || cfg.codes.race===cfg.codes.box){
-    const r = genNumCode(); cfg.codes = {race:r, box:genNumCode(r)};
+    const r = genNumCode(); cfg.codes = {race:r, box:genNumCode(r)}; freshCodes = true;
   }
   if(cfg.names == null) cfg.names = '';
+  // 예전 버전에서 쓰던 설정: 명단이 들어 있는 기기를 '원래 쓰던 기기'로 보고 우선함 (새로 만든 번호는 0 → 절대 이기지 않음)
+  const hasNames = !!String(cfg.names).trim();
+  if(cfg.codesAt == null) cfg.codesAt = freshCodes ? 0 : (hasNames ? 2 : 1);
+  if(cfg.updatedAt == null) cfg.updatedAt = hasNames ? 2 : 0;
   if(cfg.prizes == null) cfg.prizes = '5만원, 5만원, 3만원, 1만원, 1만원';
   if(cfg.title == null) cfg.title = EVENT_TITLE;
   if(cfg.decoy == null) cfg.decoy = 1;
   if(!cfg.dur || typeof cfg.dur !== 'object') cfg.dur = Object.assign({}, DUR_DEF);
+  if(!cfg.rosters || typeof cfg.rosters !== 'object') cfg.rosters = {};
   hostGame = cfg.game === 'box' ? 'box' : 'race';
   lsSet(CFG_KEY, JSON.stringify(cfg));
   show('host');
@@ -773,6 +810,31 @@ function startHost(){
     const arr=[]; for(let i=0;i<30;i++) arr.push(fam[(i*7)%fam.length]+giv[i]);
     $('#hNames').value = arr.join('\n'); changed();
   };
+  const renderRosters = ()=>{
+    const box = $('#rosterList'); box.innerHTML = '';
+    const names = Object.keys(cfg.rosters || {});
+    if(!names.length){ const e = document.createElement('span'); e.className = 'muted tiny'; e.textContent = '저장된 명단이 없어요'; box.appendChild(e); return; }
+    for(const nm of names){
+      const c = document.createElement('div'); c.className = 'chip';
+      c.textContent = '📋 ' + nm + ' (' + parseNames(cfg.rosters[nm]).length + '명)';
+      c.title = '눌러서 불러오기';
+      c.onclick = ()=>{ $('#hNames').value = cfg.rosters[nm]; $('#rosterName').value = nm; changed(); toast('「'+nm+'」 명단을 불러왔어요'); };
+      const x = document.createElement('b'); x.textContent = ' ✕'; x.style.cursor = 'pointer'; x.title = '삭제';
+      x.onclick = ev=>{ ev.stopPropagation(); if(x.dataset.armed){ delete cfg.rosters[nm]; cfg.updatedAt = Date.now(); lsSet(CFG_KEY, JSON.stringify(cfg)); publishCfg(); renderRosters(); toast('「'+nm+'」 명단을 지웠어요'); } else { x.dataset.armed = '1'; x.textContent = ' 한 번 더 누르면 삭제'; setTimeout(()=>{ delete x.dataset.armed; x.textContent = ' ✕'; }, 3000); } };
+      c.appendChild(x); box.appendChild(c);
+    }
+  };
+  window.renderRosters = renderRosters;
+  $('#rosterSave').onclick = ()=>{
+    const nm = $('#rosterName').value.trim().slice(0,20);
+    const list = parseNames($('#hNames').value);
+    if(!nm){ toast('명단 이름을 적어 주세요'); $('#rosterName').focus(); return; }
+    if(!list.length){ toast('저장할 명단이 비어 있어요'); return; }
+    cfg.rosters = cfg.rosters || {}; cfg.rosters[nm] = list.join('\n');
+    saveHost(); cfg.updatedAt = Date.now(); lsSet(CFG_KEY, JSON.stringify(cfg)); publishCfg();
+    renderRosters(); toast('「'+nm+'」 명단 '+list.length+'명을 저장했어요');
+  };
+  renderRosters();
   $('#clearBtn').onclick = ()=>{ if($('#hNames').value && !confirmInline('#clearBtn')) return; $('#hNames').value=''; changed(); };
 
   $('#codeSave').onclick = ()=>{
@@ -782,7 +844,7 @@ function startHost(){
     if(r === b){ err.textContent = '두 게임의 입장번호가 달라야 해요.'; err.classList.remove('hidden'); return; }
     err.classList.add('hidden');
     if(r === cfg.codes.race && b === cfg.codes.box){ toast('바뀐 내용이 없어요'); return; }
-    cfg.codes = {race:r, box:b}; cfg.updatedAt = Date.now(); saveHost(); publishCfg();
+    cfg.codes = {race:r, box:b}; cfg.codesAt = Date.now(); saveHost(); publishCfg();
     toast('입장번호를 저장했어요. 다시 연결합니다…');
     setTimeout(()=>location.reload(), 700);
   };
@@ -835,35 +897,46 @@ function startHost(){
 
   net.onState = onState;
   let first = true;
-  const key = lsGet('hr_admin_key');
-  if(key){
-    net.cfgRoom = 'CFG' + key;
-    let gotCfg = false;
-    net.onCfg = (m)=>{
-      gotCfg = true;
-      if(!m || !m.codes || !validCode(m.codes.race||'') || !validCode(m.codes.box||'') || m.codes.race === m.codes.box) return;
-      if((m.updatedAt||0) > (cfg.updatedAt||0)){
-        const codesChanged = m.codes.race !== cfg.codes.race || m.codes.box !== cfg.codes.box;
-        for(const k of ['names','prizes','title','decoy','codes','dur','updatedAt']) if(m[k] != null) cfg[k] = m[k];
-        lsSet(CFG_KEY, JSON.stringify(cfg));
-        if(codesChanged){ toast('다른 방장 기기의 설정을 불러왔어요'); setTimeout(()=>location.reload(), 600); return; }
-        if(document.activeElement !== $('#hNames')) $('#hNames').value = cfg.names;
-        if(document.activeElement !== $('#hPrizes')) $('#hPrizes').value = cfg.prizes;
-        if(document.activeElement !== $('#hTitle')) $('#hTitle').value = cfg.title;
-        $('#hDecoy').value = String(cfg.decoy); updateCount(); renderGameTab();
-      } else if((m.updatedAt||0) < (cfg.updatedAt||0)) publishCfg();
-    };
-    setTimeout(()=>{ if(!gotCfg) publishCfg(); }, 4000);
-  }
+  // 방장 기기끼리 설정 맞추기: 입장번호(codesAt)와 명단·상품(updatedAt)을 따로, 더 최근에 바꾼 쪽을 따름
+  net.cfgRoom = 'CFG' + ADMIN_HASH.slice(0, 20) + (new URLSearchParams(location.search).get('cfgroom') || '').replace(/[^A-Za-z0-9]/g,'').slice(0,12);   // cfgroom=: 시험용 별도 채널
+  let gotCfg = false;
+  net.onCfg = (m)=>{
+    gotCfg = true;
+    if(!m || !m.codes || !validCode(m.codes.race||'') || !validCode(m.codes.box||'') || m.codes.race === m.codes.box) return;
+    let reload = false, mine = false;
+    const mc = m.codesAt||0, lc = cfg.codesAt||0, mu = m.updatedAt||0, lu = cfg.updatedAt||0;
+    if(mc > lc){
+      if(m.codes.race !== cfg.codes.race || m.codes.box !== cfg.codes.box) reload = true;
+      cfg.codes = {race:m.codes.race, box:m.codes.box}; cfg.codesAt = mc;
+    } else if(mc < lc) mine = true;
+    if(mu > lu){
+      for(const k of ['names','prizes','title','decoy','dur','rosters']) if(m[k] != null) cfg[k] = m[k];
+      cfg.updatedAt = mu;
+      if(document.activeElement !== $('#hNames')) $('#hNames').value = cfg.names;
+      if(document.activeElement !== $('#hPrizes')) $('#hPrizes').value = cfg.prizes;
+      if(document.activeElement !== $('#hTitle')) $('#hTitle').value = cfg.title;
+      $('#hDecoy').value = String(cfg.decoy); updateCount(); renderGameTab(); if(window.renderRosters) renderRosters();
+    } else if(mu < lu) mine = true;
+    lsSet(CFG_KEY, JSON.stringify(cfg));
+    syncNote('다른 방장 기기와 맞췄어요');
+    if(reload){ toast('다른 방장 기기의 입장번호를 불러왔어요'); setTimeout(()=>location.reload(), 600); return; }
+    if(mine) publishCfg();
+  };
+  setTimeout(()=>{ if(!gotCfg) publishCfg(); }, 4000);
+  $('#syncPush').onclick = ()=>{
+    saveHost(); cfg.codesAt = Date.now(); cfg.updatedAt = Date.now(); lsSet(CFG_KEY, JSON.stringify(cfg));
+    publishCfg(); publishLobbyIdle(); toast('이 기기의 입장번호·명단·상품을 모든 방장 기기에 맞췄어요');
+  };
   net.onConnect = ()=>{ if(first){ first=false; setTimeout(()=>{ for(const g of ['race','box']) if(!hostStates[g]) publishLobby(g); }, 1500); } };
   net.connect([cfg.codes.race, cfg.codes.box], true);
 }
 function publishCfg(){
   if(!net.cfgRoom) return;
-  // 처음 만든 기기의 설정(updatedAt 없음)은 1로 보내서, 기존 방장 기기 설정을 덮어쓰지 않게 함
-  const m = {names:cfg.names, prizes:cfg.prizes, title:cfg.title, decoy:cfg.decoy, codes:cfg.codes, dur:cfg.dur, updatedAt: cfg.updatedAt || 1};
+  const m = {names:cfg.names, prizes:cfg.prizes, title:cfg.title, decoy:cfg.decoy, codes:cfg.codes, dur:cfg.dur, rosters:cfg.rosters, updatedAt: cfg.updatedAt||0, codesAt: cfg.codesAt||0};
   net.publish(net.cfgRoom, 'state', m, true);
+  syncNote('이 기기 설정을 공유했어요');
 }
+function syncNote(t){ const e = $('#syncNote'); if(e) e.textContent = '🔄 ' + t + ' · ' + new Date().toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit', second:'2-digit'}); }
 let cfgDeb = null;
 let confirmTimer = null;
 function confirmInline(sel){
@@ -936,7 +1009,7 @@ function startGame(game){
 }
 function launchGame(game, s){
   const base = {names:s.names, prizes:s.prizes, winners:Math.min(s.winners, s.names.length), title:s.title, seed:rand32(), dur: DUR_OPTS[game].includes(+s.dur) ? +s.dur : DUR_DEF[game]};
-  if(game === 'box') publishState('box', Object.assign(base, {type:'box', decoy:s.decoy|0, step:0, stepAt:Date.now()+1500, auto:true}));
+  if(game === 'box') publishState('box', Object.assign(base, {type:'box', decoy:s.decoy|0, step:0, stepAt:Date.now()+4500, auto:true}));
   else publishState('race', Object.assign(base, {type:'race', startAt:Date.now()+4500}));
 }
 function currentWinnerNames(){
@@ -1162,6 +1235,13 @@ function floatEmoji(e){
 }
 $('#chatForm').addEventListener('submit', e=>{ e.preventDefault(); const i = $('#chatInput'); chatSend(i.value); i.value = ''; });
 for(const b of document.querySelectorAll('.chat-react button')) b.onclick = ()=>chatSend('', b.dataset.r);
+$('#sndBtn').onclick = ()=>{
+  if(SND.on && SND.ctx && SND.ctx.state !== 'running'){ sndUnlock(); return; }
+  SND.on = !SND.on; lsSet('hr_sound', SND.on ? '1' : '0');
+  if(SND.on){ sndUnlock(); setTimeout(()=>{ sndBtnRender(); sfx.ding(); }, 120); } else bgmStop();
+  sndBtnRender();
+};
+setInterval(sndBtnRender, 1500);
 $('#chatFab').onclick = ()=>{ chat.open = true; applyChatMode(); $('#chatPeek').classList.add('hidden'); setTimeout(()=>{ const l=$('#chatList'); l.scrollTop=l.scrollHeight; }, 30); };
 $('#chatClose').onclick = ()=>{ chat.open = false; applyChatMode(); };
 addEventListener('resize', ()=>{ if(chat.on) applyChatMode(); });
@@ -1218,6 +1298,7 @@ function showWinners(rows, title, cap, celebrate){
 
 /* ---------------- RACE VIEW ---------------- */
 const cv = $('#cv'), ctx = cv.getContext('2d');
+let raceSnd = {};
 let sim = null, simKey = '', rafOn = false, W = 0, H = 0, laneH = 24, dpr = 1, lastLive = 0, lastCd = '';
 
 function enterRace(){
@@ -1285,6 +1366,7 @@ function drawHorse(x, y, h, i, phase, ev, fallK){
   ctx.translate(x, y + Math.abs(Math.sin(phase))*-1.4*s + 2*s);
   ctx.scale(s, s);
   if(ev === 2) ctx.rotate(Math.sin(phase*2)*0.12);
+  if(ev === 4){ ctx.translate(-14, 0); ctx.scale(-1, 1); ctx.translate(14, 0); }
   if(ev === 3){
     // 앞으로 고꾸라졌다가(0~20%) 누워 있다가 마지막 20%에 다시 일어남
     const k = fallK < 0.2 ? fallK/0.2 : fallK > 0.8 ? (1-fallK)/0.2 : 1;
@@ -1364,6 +1446,11 @@ function draw(t){
       ctx.font = Math.round(laneH*0.62)+'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if(ev === 1) ctx.fillText('🔥', x - horseLen*0.55, y - laneH*0.42);
       else if(ev === 2) ctx.fillText('💫', x - laneH*0.2, y - laneH*0.35);
+      else if(ev === 4){
+        ctx.fillText('🔄', x - horseLen*0.5, y - laneH*0.4);
+        ctx.font = '800 '+Math.max(10, Math.round(laneH*0.5))+'px Paperlogy,"Noto Sans KR",sans-serif';
+        ctx.fillStyle = C.pink; ctx.fillText('역주행!', x + laneH*1.1, y);
+      }
       else {
         ctx.font = Math.round(laneH*0.85)+'px sans-serif';
         ctx.fillText(fallK < 0.35 ? '💥' : '🤕', x - horseLen*0.35, y - laneH*0.15);
@@ -1405,13 +1492,14 @@ let fallSeen = {};
 function announceFalls(t){
   const tk = t*HZ;
   for(let i=0;i<sim.events.length;i++) for(const e of sim.events[i]){
-    if(e[2] !== 3) continue;
+    if(e[2] !== 3 && e[2] !== 4) continue;
     const key = simKey+':'+i+':'+e[0];
     if(fallSeen[key] || tk < e[0]) continue;
     fallSeen[key] = 1;
     if(tk - e[0] > HZ*1.0) continue;            // 늦게 들어온 화면에서는 지난 일은 생략
     const f = $('#raceFlash');
-    f.textContent = '💥 꽈당! ' + state.names[i] + ' 넘어졌어요!';
+    if(e[2] === 4){ f.textContent = '🔄 역주행! ' + state.names[i] + ' 거꾸로 달려요!'; sfx.rev(); }
+    else { f.textContent = '💥 꽈당! ' + state.names[i] + ' 넘어졌어요!'; sfx.bonk(); }
     f.classList.remove('hidden'); f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
     clearTimeout(f._t); f._t = setTimeout(()=>f.classList.add('hidden'), 2400);
   }
@@ -1439,6 +1527,7 @@ function frame(){
   let cdTxt = '';
   if(tReal < -3) cdTxt = 'wait'; else if(tReal < 0) cdTxt = String(Math.ceil(-tReal)); else if(tReal < 0.9) cdTxt = 'GO';
   if(cdTxt !== lastCd){
+    if(/^[123]$/.test(cdTxt)) sfx.tick(); else if(cdTxt === 'GO'){ sfx.gun(); }
     lastCd = cdTxt;
     if(!cdTxt) cd.classList.add('hidden');
     else {
@@ -1455,6 +1544,10 @@ function frame(){
   if(nowMs - lastLive > 250){ lastLive = nowMs; updateLive(t); announceFalls(t); }
   const Wn = Math.min(state.winners, state.names.length);
   const resAt = sim.fin[sim.order[Wn-1]] + 2.0/sim.k;
+  // 소리: 경주 중 BGM, 상품 당첨 말이 들어올 때마다 딩!
+  if(tReal >= 0 && t < resAt) bgmStart(); else bgmStop();
+  for(let r=0;r<Wn;r++){ const f = sim.fin[sim.order[r]], key = simKey+':f'+r; if(t >= f && !raceSnd[key]){ raceSnd[key] = 1; if(t - f < 0.6) sfx.ding(); } }
+  if(t >= resAt && !raceSnd[simKey+':res']){ raceSnd[simKey+':res'] = 1; if(t - resAt < 1) sfx.fanfare(); }
   if(t >= resAt && resultsShownFor !== simKey){
     resultsShownFor = simKey;
     if(!resultsDismissed){
@@ -1473,7 +1566,7 @@ function enterBox(){
   const plan = boxPlanFor(state);
   if(bPlanCache.key !== bKey){ bKey = bPlanCache.key; refreshMe(); buildBoxGrid(plan); resultsShownFor=''; resultsDismissed=false; bBurst={}; $('#results').classList.add('hidden'); stopConfetti(); }
   refreshMe();
-  rafOn = false; $('#countdown').classList.add('hidden');
+  rafOn = false; $('#countdown').classList.add('hidden'); lastCd = '';
   $('#boxTitle').textContent = state.title || EVENT_TITLE;
   document.title = '🎁 ' + (state.title||EVENT_TITLE);
   $('#boxCtl').classList.toggle('hidden', !(role==='host' || hostHere));
@@ -1554,20 +1647,58 @@ function boxFrame(){
   if(!bRaf || !state || state.type !== 'box'){ bRaf = false; return; }
   const plan = boxPlanFor(state);
   const k = Math.min(state.step|0, plan.steps.length-1), S = plan.steps[k];
-  const el = (now() - state.stepAt)/1000 / boxK(state);
-  let closed = 0;
+  const elReal = (now() - state.stepAt)/1000;
+  const el = elReal / boxK(state);
+  // 시작 전 3·2·1 카운트다운
+  {
+    let cdTxt = '';
+    if(k === 0){ if(elReal < -3) cdTxt = 'wait'; else if(elReal < 0) cdTxt = String(Math.ceil(-elReal)); else if(elReal < 0.9) cdTxt = 'GO'; }
+    if(cdTxt !== lastCd){
+      if(/^[123]$/.test(cdTxt)) sfx.tick(); else if(cdTxt === 'GO') sfx.go();
+      lastCd = cdTxt;
+      const cd = $('#countdown');
+      if(!cdTxt) cd.classList.add('hidden');
+      else {
+        cd.classList.remove('hidden');
+        const num = $('#cdNum');
+        num.textContent = cdTxt==='wait' ? '🎁' : cdTxt==='GO' ? '시작!' : cdTxt;
+        num.style.fontSize = cdTxt==='GO' ? 'min(26vw,180px)' : '';
+        num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop');
+        $('#cdSub').textContent = cdTxt==='wait' ? '선물상자 곧 시작합니다' : '상품권 '+plan.P+'장의 주인공은?';
+        $('#cdSub').classList.toggle('hidden', cdTxt==='GO');
+      }
+    }
+  }
+  let closed = 0, newWin = 0, newLose = 0;
   for(let i=0;i<bEls.length;i++){
     const c = boxClass(plan, i, k, el, S);
-    if(c !== bCache[i]){ bEls[i].className = c; bCache[i] = c; }
+    if(c !== bCache[i]){
+      if(bCache[i] !== undefined && c.indexOf(' open') >= 0 && bCache[i].indexOf(' open') < 0){ if(c.indexOf(' win') >= 0) newWin++; else newLose++; }
+      bEls[i].className = c; bCache[i] = c;
+    }
     if(c.indexOf(' open') < 0) closed++;
   }
+  // 소리
+  const sk = bKey + ':' + k;
+  if(bSndStep !== sk){
+    bSndStep = sk;
+    const fresh = el < 0.8, kk = boxK(state);
+    if(S.k === 'open') bgmStart(); else if(S.k !== 'intro') bgmStop();
+    if(fresh && S.k === 'tease') sfx.drumroll(Math.max(0.5, boxStepDur(S)*kk - 0.3));
+    if(fresh && S.k === 'reveal') sfx.drumroll(Math.max(0.3, REVEAL_AT*kk - el*kk));
+    if(S.k === 'done') bgmStop();
+  }
+  if(S.k === 'intro' && elReal >= 0) bgmStart();
+  if(S.k === 'reveal' && (newWin || newLose)){ if(newWin) sfx.tada(); if(newLose) sfx.wahwah(); }
+  else if(newLose) sfx.pop();
+  if(S.k === 'done' && el > 1 && resultsShownFor !== bKey && el < 4) sfx.fanfare();
   $('#boxLeft').textContent = '남은 상자 '+closed+'개';
   const cap = boxCaption(plan, k, el, S, closed);
   if(cap.t !== bCap){ bCap = cap.t; $('#boxCap').textContent = cap.t; $('#boxCap').classList.toggle('hot', !!cap.hot); }
   if(S.k === 'reveal'){
     for(const b of S.boxes){
       const d = plan.openAt[b].delay, key = bKey+':'+b;
-      if(plan.prizeOf[b] >= 0 && el >= d && el < d + 1 && !bBurst[key]){ bBurst[key] = 1; confetti(70); }
+      if(plan.prizeOf[b] >= 0 && el >= d && el < d + 1 && !bBurst[key]){ bBurst[key] = 1; confetti(60); }
     }
   }
   if(S.k === 'done' && el > 1 && resultsShownFor !== bKey){
@@ -1578,6 +1709,91 @@ function boxFrame(){
     }
   }
   requestAnimationFrame(boxFrame);
+}
+
+/* ---------------- 소리: 효과음 + BGM (모두 브라우저에서 직접 합성) ---------------- */
+const SND = {ctx:null, master:null, on:false, bgmOn:false, bgmT:null, bgmNext:0, bgmStep:0, lastPop:0};
+SND.on = (lsGet('hr_sound') || (hostHere ? '1' : '0')) === '1';   // 방장 기기(TV)는 기본 켬, 관중 폰은 기본 끔
+function sndCtx(){
+  if(!SND.ctx){
+    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
+    SND.ctx = new AC(); SND.master = SND.ctx.createGain(); SND.master.gain.value = 0.55; SND.master.connect(SND.ctx.destination);
+  }
+  return SND.ctx;
+}
+function sndOk(){ return SND.on && SND.ctx && SND.ctx.state === 'running'; }
+function sndUnlock(){ if(!SND.on) return; const c = sndCtx(); if(c && c.state !== 'running') c.resume().then(sndBtnRender).catch(()=>{}); }
+for(const ev of ['pointerdown','keydown','touchend']) document.addEventListener(ev, sndUnlock, {capture:true, passive:true});
+const midi = m => 440 * Math.pow(2, (m-69)/12);
+function tone(f, at, dur, type, vol, f2){
+  if(!sndOk()) return;
+  const c = SND.ctx, t = c.currentTime + (at||0), o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(f, t);
+  if(f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol||0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(SND.master); o.start(t); o.stop(t + dur + 0.05);
+}
+let noiseBuf = null;
+function noise(at, dur, vol, hp){
+  if(!sndOk()) return;
+  const c = SND.ctx, t = c.currentTime + (at||0);
+  if(!noiseBuf){ noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1; }
+  const src = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter();
+  src.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hp || 1000;
+  g.gain.setValueAtTime(vol||0.1, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(SND.master); src.start(t); src.stop(t + dur + 0.05);
+}
+const sfx = {
+  tick(){ tone(880, 0, 0.09, 'square', 0.12); },
+  go(){ tone(1320, 0, 0.35, 'square', 0.13); tone(660, 0, 0.35, 'triangle', 0.12); },
+  gun(){ noise(0, 0.05, 0.9, 100); noise(0.01, 0.5, 0.45, 150); tone(160, 0, 0.3, 'square', 0.3, 35); noise(0.16, 0.6, 0.12, 300); noise(0.34, 0.7, 0.05, 400); },
+  pop(){ const n = performance.now(); if(n - SND.lastPop < 70) return; SND.lastPop = n; noise(0, 0.07, 0.18, 2500); tone(520, 0, 0.12, 'triangle', 0.14, 1040); },
+  bonk(){ tone(320, 0, 0.28, 'square', 0.14, 70); noise(0, 0.12, 0.2, 400); tone(1800, 0.12, 0.08, 'triangle', 0.05); tone(2100, 0.2, 0.08, 'triangle', 0.05); },
+  rev(){ tone(1400, 0, 0.5, 'square', 0.08, 300); tone(300, 0.5, 0.5, 'square', 0.08, 1400); noise(0, 0.2, 0.05, 3000); },
+  ding(){ tone(1568, 0, 0.18, 'triangle', 0.14); tone(2093, 0.07, 0.3, 'triangle', 0.11); },
+  tada(){ [67,72,76,79].forEach((m,i)=>tone(midi(m), i*0.09, 0.16, 'square', 0.09)); [72,76,79,84].forEach(m=>tone(midi(m), 0.38, 0.9, 'triangle', 0.08)); noise(0.38, 0.5, 0.08, 5000); },
+  wahwah(){ [[67,66],[66,65],[65,64],[64,59]].forEach(([a,b],i)=>tone(midi(a-12), 0.35 + i*0.42, i===3 ? 0.9 : 0.38, 'sawtooth', 0.07, midi(b-12))); },
+  fanfare(){
+    const seq = [[60,0,.14],[64,.15,.14],[67,.3,.14],[72,.45,.32],[67,.8,.14],[72,.95,.7]];
+    for(const [m,a,d] of seq){ tone(midi(m+12), a, d, 'square', 0.08); tone(midi(m), a, d, 'triangle', 0.1); }
+    [60,64,67,72].forEach(m=>tone(midi(m+12), 0.95, 1.2, 'triangle', 0.06)); noise(0.95, 0.8, 0.07, 6000);
+  },
+  drumroll(sec){
+    if(!sndOk()) return;
+    const n = Math.max(4, Math.floor(sec / 0.05));
+    for(let i=0;i<n;i++){ const a = i*0.05; noise(a, 0.045, 0.03 + 0.1*(i/n), 300); }
+    noise(sec, 0.9, 0.16, 800); tone(110, sec, 0.4, 'triangle', 0.18, 55);
+  }
+};
+// BGM: 경쾌한 4마디 반복 (C-Am-F-G), 150bpm
+const BGM_CH = [[48,52,55],[45,48,52],[41,45,48],[43,47,50]];
+const BGM_MEL = [[72,0,76,79,0,76,74,72],[72,0,69,72,0,76,74,0],[69,0,72,77,0,76,72,0],[71,0,74,79,77,76,74,71]];
+function bgmStart(){ if(SND.bgmOn) return; SND.bgmOn = true; SND.bgmStep = 0; SND.bgmNext = 0; clearInterval(SND.bgmT); SND.bgmT = setInterval(bgmTick, 60); }
+function bgmStop(){ SND.bgmOn = false; clearInterval(SND.bgmT); SND.bgmT = null; }
+function bgmTick(){
+  if(!sndOk()){ SND.bgmNext = 0; return; }
+  const c = SND.ctx, e8 = 60/150/2;
+  if(SND.bgmNext < c.currentTime) SND.bgmNext = c.currentTime + 0.05;
+  while(SND.bgmNext < c.currentTime + 0.25){
+    const st = SND.bgmStep, bar = Math.floor(st/8) % 4, b = st % 8, at = SND.bgmNext - c.currentTime, ch = BGM_CH[bar];
+    tone(midi(ch[0] - 12 + (b%2 ? 12 : 0)), at, e8*0.9, 'triangle', 0.09);
+    if(b % 2) for(const m of ch) tone(midi(m+12), at, e8*0.5, 'square', 0.018);
+    const mel = BGM_MEL[bar][b]; if(mel) tone(midi(mel), at, e8*0.85, 'square', 0.035);
+    if(b % 2 === 0) noise(at, 0.03, 0.025, 7000);
+    SND.bgmNext += e8; SND.bgmStep++;
+  }
+}
+function sndBtnRender(){
+  const b = $('#sndBtn'); if(!b) return;
+  const live = SND.on && SND.ctx && SND.ctx.state === 'running';
+  b.textContent = !SND.on ? '🔇 소리 켜기' : live ? '🔊 소리 켬' : '🔈 화면을 한 번 눌러 주세요';
+  b.classList.toggle('off', !SND.on);
+}
+function sndPlace(){
+  const b = $('#sndBtn'); if(!b) return;
+  const ctl = !$('#boxCtl').classList.contains('hidden') && !$('#boxgame').classList.contains('hidden');
+  b.style.bottom = ctl ? '84px' : '16px';
+  b.classList.toggle('hidden', !$('#home').classList.contains('hidden') || !$('#namestep').classList.contains('hidden'));
 }
 
 /* ---------------- confetti ---------------- */
@@ -1615,7 +1831,7 @@ function route(){
   document.title = EVENT_TITLE;
   $('#homeAdmin').classList.toggle('hidden', !hostHere);
   $('#homeAdminGo').onclick = ()=>{ location.hash = 'admin'; };
-  $('#homeAdminOff').onclick = ()=>{ lsDel('hr_admin'); lsDel('hr_admin_key'); location.reload(); };
+  $('#homeAdminOff').onclick = ()=>{ lsDel('hr_admin'); location.reload(); };
   const err = $('#joinErr');
   const join = async ()=>{
     const c = $('#joinCode').value.trim().toUpperCase();
@@ -1624,7 +1840,6 @@ function route(){
     try{ isAdmin = (await sha256hex('hoesik:'+c)) === ADMIN_HASH; }catch(e){ isAdmin = false; }
     if(isAdmin){
       lsSet('hr_admin','1');
-      try{ lsSet('hr_admin_key', (await sha256hex('hoesik-cfg:'+c)).slice(0,20)); }catch(e){}
       location.hash = 'admin'; return;
     }
     if(!validCode(c)){ err.textContent = '입장번호를 확인해 주세요.'; err.classList.remove('hidden'); return; }
@@ -1634,6 +1849,7 @@ function route(){
   $('#joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') join(); });
 }
 addEventListener('hashchange', ()=>location.reload());
+sndBtnRender();
 route();
 </script>
 </body>
