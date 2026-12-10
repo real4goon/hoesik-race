@@ -172,9 +172,11 @@ body.chat-side #raceFlash{left:calc(50% - 150px)}
 #boxCtl .btn{flex:1;padding:12px 8px;font-size:15px}
 
 /* audience chat */
-#chat{position:fixed;z-index:9;background:var(--white);display:flex;flex-direction:column;border-left:1px solid var(--lgray)}
+#chat{position:fixed;z-index:14;background:var(--white);display:flex;flex-direction:column;border-left:1px solid var(--lgray)}
 body.chat-side #chat{top:0;right:0;bottom:0;width:300px}
 body.chat-side #race,body.chat-side #boxgame{right:300px}
+/* 결과 발표·카운트다운·꽃가루는 채팅 패널을 덮지 않음 */
+body.chat-side #results,body.chat-side #countdown,body.chat-side #confetti{right:300px}
 body.chat-side .wrap{padding-right:316px;max-width:none}
 body.chat-side #host.wrap{max-width:none}
 #chat.sheet{left:0;right:0;bottom:0;height:min(60dvh,460px);border-left:0;border-top:2px solid var(--pink);border-radius:12px 12px 0 0;box-shadow:0 -8px 30px rgba(65,64,66,.2)}
@@ -185,6 +187,16 @@ body.chat-side #host.wrap{max-width:none}
 #chatList .cl b{color:var(--dgray);margin-right:6px}
 #chatList .cl.host b{color:var(--white);background:var(--pink);padding:0 6px;border-radius:4px}
 #chatList .cl.mine b{color:var(--pink)}
+#chatPeople{padding:6px 12px;border-bottom:1px solid var(--lgray);font-size:12px;color:var(--gray);line-height:1.5;max-height:64px;overflow:auto;background:var(--lpink)}
+#chatPeople b{color:var(--dgray)}
+.whobar{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:2px 0 8px;margin-bottom:6px;scrollbar-width:none}
+.whobar::-webkit-scrollbar{display:none}
+.whobar span{flex:none;background:var(--lpink);color:var(--dgray);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;white-space:nowrap}
+.whobar span.lead{background:var(--pink);color:#fff}
+.vcount{cursor:pointer}
+#whoPop{position:fixed;top:52px;right:12px;z-index:15;background:#fff;border:1px solid var(--lgray);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:12px 14px;max-width:min(320px,80vw);max-height:50vh;overflow:auto;font-size:14px;line-height:1.7}
+body.chat-side #whoPop{right:312px}
+#whoPop b{display:block;margin-bottom:4px;color:var(--pink)}
 #chatList .cl.sys{color:var(--gray);font-size:13px}
 #chatList .cl .r{font-size:20px}
 .chat-react{display:flex;gap:4px;padding:6px 10px;border-top:1px solid var(--lgray)}
@@ -192,11 +204,11 @@ body.chat-side #host.wrap{max-width:none}
 .chat-react button:active{transform:scale(.92);background:var(--lpink)}
 .chat-form{display:flex;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
 .chat-form input{padding:10px;font-size:15px}
-#sndBtn{position:fixed;left:12px;bottom:16px;z-index:9;border:1px solid var(--lgray);background:rgba(255,255,255,.95);color:var(--dgray);border-radius:999px;padding:9px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.08)}
+#sndBtn{position:fixed;left:12px;bottom:16px;z-index:14;border:1px solid var(--lgray);background:rgba(255,255,255,.95);color:var(--dgray);border-radius:999px;padding:9px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.08)}
 #sndBtn.off{color:var(--gray)}
-#chatFab{position:fixed;right:16px;bottom:16px;z-index:9;width:56px;height:56px;border-radius:50%;border:0;background:var(--pink);color:#fff;font-size:24px;box-shadow:0 6px 18px rgba(232,113,134,.45);cursor:pointer}
+#chatFab{position:fixed;right:16px;bottom:16px;z-index:14;width:56px;height:56px;border-radius:50%;border:0;background:var(--pink);color:#fff;font-size:24px;box-shadow:0 6px 18px rgba(232,113,134,.45);cursor:pointer}
 #chatBadge{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;border-radius:11px;background:var(--dgray);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}
-#chatPeek{position:fixed;right:80px;bottom:24px;z-index:9;max-width:min(60vw,320px);background:var(--dgray);color:#fff;padding:8px 12px;border-radius:12px 12px 2px 12px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity .3s}
+#chatPeek{position:fixed;right:80px;bottom:24px;z-index:14;max-width:min(60vw,320px);background:var(--dgray);color:#fff;padding:8px 12px;border-radius:12px 12px 2px 12px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity .3s}
 #floaters{position:fixed;inset:0;pointer-events:none;z-index:12;overflow:hidden}
 .fl{position:absolute;bottom:6%;font-size:34px;animation:flyup 2.8s ease-out forwards}
 @keyframes flyup{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1;transform:translateY(-8vh) scale(1.1)}100%{transform:translateY(-70vh) scale(1);opacity:0}}
@@ -234,6 +246,7 @@ body.chat-side #host.wrap{max-width:none}
       <button class="btn go" id="enterRace">🏇 경마 게임방 <span id="enterRaceCode"></span><span id="enterRaceCount">👀 지금 0명 접속 중</span></button>
       <button class="btn go" id="enterBox">🎁 선물상자 게임방 <span id="enterBoxCode"></span><span id="enterBoxCount">👀 지금 0명 접속 중</span></button>
     </div>
+    <div class="enter2" style="margin-top:6px"><div class="muted tiny" id="enterRaceWho"></div><div class="muted tiny" id="enterBoxWho"></div></div>
   </div>
   <div class="adm-grid">
     <div>
@@ -305,6 +318,8 @@ body.chat-side #host.wrap{max-width:none}
         </div>
         <label class="lbl" for="hDur" style="margin-top:14px">⏱ 게임 시간 · 시작부터 마지막 당첨자가 정해질 때까지</label>
         <select id="hDur"></select>
+        <div id="hRevWrap"><label class="lbl" for="hRev" style="margin-top:10px">🔄 역주행 말 수 · 경주 중간에 갑자기 뒤로 달리는 말</label>
+        <select id="hRev"></select></div>
         <button class="btn go block" id="startBtn" style="margin-top:12px">🏁 출발!</button>
         <button class="btn primary block hidden" id="resumeBtn" style="margin-top:8px">▶ 진행 중인 게임 화면 보기</button>
         <button class="btn block" id="enterRoomBtn" style="margin-top:8px">🎮 이 게임방에 방장으로 들어가기</button>
@@ -335,6 +350,7 @@ body.chat-side #host.wrap{max-width:none}
     <img src="logo.png" class="logo-img" alt="한림대학교성심병원" style="height:26px">
     <div class="row" style="gap:6px"><span class="pill vcount">👀 0명</span><span class="pill"><span class="dot" id="vDot"></span><span id="vNet">연결 중…</span></span><button class="btn leavebtn" data-leave>나가기</button></div>
   </div>
+  <div class="whobar" id="vWho"></div>
   <div class="kicker" id="vKicker">입장번호</div>
   <h1 class="title" id="vTitle" style="font-size:clamp(24px,7vw,40px)"></h1>
   <div class="card hostcard hidden" id="vHost">
@@ -343,6 +359,8 @@ body.chat-side #host.wrap{max-width:none}
     <div id="vHostWho" style="font-weight:700;color:var(--dgray);font-size:14px;margin-bottom:12px;line-height:1.5"></div>
     <label class="lbl" for="vDur">⏱ 게임 시간 · 10초 단위</label>
     <select id="vDur" style="margin-bottom:12px"></select>
+    <div id="vRevWrap"><label class="lbl" for="vRev">🔄 역주행 말 수</label>
+    <select id="vRev" style="margin-bottom:12px"></select></div>
     <button class="btn go block" id="vStart">🏁 출발!</button>
     <div class="row wrapr" style="margin-top:10px;justify-content:space-between">
       <span class="muted tiny">명단·상품은 관리 화면에서 바꿔요</span>
@@ -403,6 +421,7 @@ body.chat-side #host.wrap{max-width:none}
   </div>
 </section>
 
+<div id="whoPop" class="hidden"></div>
 <div id="countdown" class="hidden"><div id="cdNum">3</div><div id="cdSub">곧 출발합니다</div></div>
 
 <div id="results" class="hidden">
@@ -426,6 +445,7 @@ body.chat-side #host.wrap{max-width:none}
 <!-- AUDIENCE CHAT -->
 <aside id="chat" class="hidden">
   <div class="chat-head"><b>💬 관중 채팅</b><span class="muted tiny" id="chatWho"></span><button class="btn small" id="chatClose">닫기</button></div>
+  <div id="chatPeople"></div>
   <div id="chatList"><div class="cl sys">응원 메시지를 남겨 보세요! 모든 화면에 같이 보여요.</div></div>
   <div class="chat-react">
     <button type="button" data-r="👏">👏</button><button type="button" data-r="🔥">🔥</button><button type="button" data-r="😂">😂</button><button type="button" data-r="😭">😭</button><button type="button" data-r="🎉">🎉</button><button type="button" data-r="💗">💗</button>
@@ -509,7 +529,7 @@ function parsePrizes(text){ return text.split(/[,\n]+/).map(s=>s.trim().slice(0,
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
 /* ---------------- race simulation (deterministic) ---------------- */
-function simulate(n, seed){
+function simulate(n, seed, revCount){
   const rnd = mulberry32(seed);
   const base = 1/22;
   const R = [];
@@ -519,9 +539,13 @@ function simulate(n, seed){
   }
   // 꽈당: 말마다 FALL_PROB 확률로 경주 중간(20~85% 지점) 어딘가에서 넘어짐
   for(const r of R){ const f = rnd(), at = 0.2 + rnd()*0.65; r.fallAt = f < FALL_PROB ? at : 9; }
-  // 역주행: 경주마다 1마리가 25~60% 지점에서 갑자기 뒤로 달림
-  const revI = Math.floor(rnd()*n), revAt = 0.25 + rnd()*0.35;
-  R[revI].revAt = revAt;
+  // 역주행: 방장이 정한 수만큼(기본 1마리) 25~60% 지점에서 갑자기 뒤로 달림
+  const revN = Math.max(0, Math.min(revCount == null ? 1 : revCount|0, n));
+  for(let k=0;k<revN;k++){
+    let ri = Math.floor(rnd()*n), at = 0.25 + rnd()*0.35;
+    while(R[ri].revAt) ri = (ri + 1) % n;
+    R[ri].revAt = at;
+  }
   const pos = R.map(()=>[0]);
   const events = R.map(()=>[]);
   let tick = 0, tailUntil = 0;
@@ -632,6 +656,14 @@ function boxPlanFor(s){
   return bPlanCache.plan;
 }
 
+function revOf(st){ return st.rev == null ? 1 : Math.max(0, Math.min(REV_MAX, st.rev|0)); }
+const REV_MAX = 5;
+function fillRev(sel, val){
+  sel.innerHTML = '';
+  for(let v=0; v<=REV_MAX; v++){ const o = document.createElement('option'); o.value = v; o.textContent = v === 0 ? '없음' : v + '마리' + (v===1 ? ' (기본)' : ''); sel.appendChild(o); }
+  sel.value = String(val == null ? 1 : val);
+}
+
 /* ---------------- 게임 시간(방장이 10초 단위로 설정) ---------------- */
 const DUR_OPTS = {race:[10,20,30,40,50,60,70,80,90,120], box:[30,40,50,60,70,80,90,100,120,150,180]};
 const DUR_DEF = {race:20, box:60};
@@ -703,15 +735,29 @@ function setNet(on, text){
 
 /* ---------------- 실시간 접속자 ---------------- */
 const HI_EVERY = 5000, HI_TTL = 14000;
-function presenceAdd(map, m){
+// onJoin/onLeave: 입장·퇴장 알림용 (처음 접속 직후 몇 초는 이미 있던 사람이라 알리지 않음)
+function presenceAdd(map, m, onJoin, onLeave){
   if(!m || !m.id) return;
   const id = String(m.id).slice(0,40);
-  if(m.bye) map.delete(id); else map.set(id, {ts:Date.now(), n:String(m.n||'').slice(0,20)});
+  if(m.bye){ const v = map.get(id); if(v){ map.delete(id); if(onLeave) onLeave(v.n, id); } return; }
+  const isNew = !map.has(id);
+  map.set(id, {ts:Date.now(), n:String(m.n||'').slice(0,20)});
+  if(isNew && onJoin) onJoin(String(m.n||'').slice(0,20), id);
 }
-function presenceList(map){
+function presenceList(map, onLeave){
   const t = Date.now(), names = [];
-  for(const [id,v] of map){ if(t - v.ts < HI_TTL) names.push(v.n || '(이름 없음)'); else map.delete(id); }
+  for(const [id,v] of map){ if(t - v.ts < HI_TTL) names.push(v.n || '(이름 없음)'); else { map.delete(id); if(onLeave) onLeave(v.n, id); } }
   return names;
+}
+const presenceSince = Date.now();
+function chatSys(text){
+  if(Date.now() - presenceSince < 7000) return;      // 들어온 직후엔 기존 접속자 알림 생략
+  const list = $('#chatList');
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  const d = document.createElement('div'); d.className = 'cl sys'; d.textContent = text;
+  list.appendChild(d);
+  while(list.children.length > 150) list.firstChild.remove();
+  if(atBottom) list.scrollTop = list.scrollHeight;
 }
 
 /* ---------------- shared state ---------------- */
@@ -787,6 +833,7 @@ function startHost(){
   if(cfg.decoy == null) cfg.decoy = 1;
   if(!cfg.dur || typeof cfg.dur !== 'object') cfg.dur = Object.assign({}, DUR_DEF);
   if(!cfg.rosters || typeof cfg.rosters !== 'object') cfg.rosters = {};
+  if(cfg.rev == null) cfg.rev = 1;
   hostGame = cfg.game === 'box' ? 'box' : 'race';
   lsSet(CFG_KEY, JSON.stringify(cfg));
   show('host');
@@ -800,6 +847,7 @@ function startHost(){
   const changed = ()=>{ updateCount(); saveHost(); clearTimeout(deb); deb = setTimeout(()=>publishLobbyIdle(), 700); };
   for(const id of ['#hNames','#hTitle','#hPrizes']) $(id).addEventListener('input', changed);
   $('#hDecoy').addEventListener('change', changed);
+  $('#hRev').addEventListener('change', ()=>{ cfg.rev = +$('#hRev').value; cfg.updatedAt = Date.now(); saveHost(); publishCfg(); publishLobbyIdle(); });
   $('#hDur').addEventListener('change', ()=>{ cfg.dur[hostGame] = +$('#hDur').value; cfg.updatedAt = Date.now(); saveHost(); publishCfg(); publishLobbyIdle(); });
   const setGame = g => { hostGame = g; state = hostStates[g]; saveHost(); renderGameTab(); };
   $('#tabRace').onclick = ()=>setGame('race');
@@ -883,13 +931,21 @@ function startHost(){
 
   // 접속자 수 (게임별)
   const seen = {race:new Map(), box:new Map()};
-  net.onHi = (m, rm) => { const g = gameOfRoom(rm); if(g) presenceAdd(seen[g], m); };
+  const tag = g => g === 'race' ? '[🏇 경마] ' : '[🎁 선물상자] ';
+  const joinG = g => n => chatSys('👋 ' + tag(g) + (n || '관중') + '님이 들어왔어요');
+  const leaveG = g => n => chatSys('🚪 ' + tag(g) + (n || '관중') + '님이 나갔어요');
+  net.onHi = (m, rm) => { const g = gameOfRoom(rm); if(g) presenceAdd(seen[g], m, joinG(g), leaveG(g)); };
   setInterval(()=>{
+    const grp = [];
     for(const g of ['race','box']){
-      const names = presenceList(seen[g]);
+      const names = presenceList(seen[g], leaveG(g));
       const el = $(g==='race'?'#vRace':'#vBox'); el.textContent = names.length; el.parentElement.title = names.join(', ');
       const ec = $(g==='race'?'#enterRaceCount':'#enterBoxCount'); ec.textContent = '👀 지금 ' + names.length + '명 접속 중';
+      grp.push([g==='race' ? '🏇 경마' : '🎁 선물상자', names.slice().sort((a,b)=>a.localeCompare(b,'ko'))]);
+      const el2 = $(g==='race'?'#enterRaceWho':'#enterBoxWho'); el2.textContent = names.length ? names.slice().sort((a,b)=>a.localeCompare(b,'ko')).join(', ') : '아직 아무도 없어요';
     }
+    renderPeople([].concat(grp[0][1], grp[1][1]), grp);
+    for(const e of document.querySelectorAll('.vcount')){ const gi = state && state.type === 'box' ? 1 : 0; e.textContent = '👀 ' + grp[gi][1].length + '명'; }
     const st = hostStates[hostGame];
     $('#resumeBtn').classList.toggle('hidden', !(st && st.type !== 'lobby' && inProgress(st)));
   }, 1000);
@@ -910,7 +966,7 @@ function startHost(){
       cfg.codes = {race:m.codes.race, box:m.codes.box}; cfg.codesAt = mc;
     } else if(mc < lc) mine = true;
     if(mu > lu){
-      for(const k of ['names','prizes','title','decoy','dur','rosters']) if(m[k] != null) cfg[k] = m[k];
+      for(const k of ['names','prizes','title','decoy','dur','rosters','rev']) if(m[k] != null) cfg[k] = m[k];
       cfg.updatedAt = mu;
       if(document.activeElement !== $('#hNames')) $('#hNames').value = cfg.names;
       if(document.activeElement !== $('#hPrizes')) $('#hPrizes').value = cfg.prizes;
@@ -932,7 +988,7 @@ function startHost(){
 }
 function publishCfg(){
   if(!net.cfgRoom) return;
-  const m = {names:cfg.names, prizes:cfg.prizes, title:cfg.title, decoy:cfg.decoy, codes:cfg.codes, dur:cfg.dur, rosters:cfg.rosters, updatedAt: cfg.updatedAt||0, codesAt: cfg.codesAt||0};
+  const m = {names:cfg.names, prizes:cfg.prizes, title:cfg.title, decoy:cfg.decoy, codes:cfg.codes, dur:cfg.dur, rosters:cfg.rosters, rev:cfg.rev, updatedAt: cfg.updatedAt||0, codesAt: cfg.codesAt||0};
   net.publish(net.cfgRoom, 'state', m, true);
   syncNote('이 기기 설정을 공유했어요');
 }
@@ -962,6 +1018,7 @@ function renderGameTab(){
   $('#tabBox').classList.toggle('on', hostGame==='box');
   $('#startBtn').textContent = hostGame==='box' ? '🎁 선물상자 열기 시작!' : '🏁 경마 출발!';
   fillDur($('#hDur'), hostGame, cfg.dur[hostGame]);
+  fillRev($('#hRev'), cfg.rev); $('#hRevWrap').classList.toggle('hidden', hostGame !== 'race');
   $('#hCode').textContent = roomOf(hostGame);
   const l = location.origin + location.pathname + '#' + roomOf(hostGame);
   $('#hLink').textContent = l;
@@ -995,7 +1052,7 @@ function roomPublish(msg){
   state = msg; applyState();
 }
 function publishState(game, msg){ if(role === 'host') hostPublish(game, msg); else { msg.game = game; roomPublish(msg); } }
-function publishLobby(game){ const s = hostSettings(); hostPublish(game, {type:'lobby', names:s.names, prizes:s.prizes, winners:s.winners, title:s.title, decoy:s.decoy, dur:cfg.dur[game]}); }
+function publishLobby(game){ const s = hostSettings(); hostPublish(game, {type:'lobby', names:s.names, prizes:s.prizes, winners:s.winners, title:s.title, decoy:s.decoy, dur:cfg.dur[game], rev:cfg.rev}); }
 function publishLobbyIdle(){ for(const g of ['race','box']){ const st = hostStates[g]; if(!st || st.type==='lobby' || !inProgress(st)) publishLobby(g); } }
 function backToAdmin(){ const g = state && state.type==='box' ? 'box' : state && state.type==='race' ? 'race' : hostGame; hostGame = g; renderGameTab(); publishLobby(g); }
 function startGame(game){
@@ -1004,18 +1061,18 @@ function startGame(game){
   if(s.names.length < 2){ err.textContent='참가자를 2명 이상 넣어 주세요.'; err.classList.remove('hidden'); $('#results').classList.add('hidden'); show('host'); return; }
   err.classList.add('hidden');
   hostGame = game; saveHost(); renderGameTab(); hostDetached = null;
-  s.dur = cfg.dur[game];
+  s.dur = cfg.dur[game]; s.rev = cfg.rev;
   launchGame(game, s);
 }
 function launchGame(game, s){
   const base = {names:s.names, prizes:s.prizes, winners:Math.min(s.winners, s.names.length), title:s.title, seed:rand32(), dur: DUR_OPTS[game].includes(+s.dur) ? +s.dur : DUR_DEF[game]};
   if(game === 'box') publishState('box', Object.assign(base, {type:'box', decoy:s.decoy|0, step:0, stepAt:Date.now()+4500, auto:true}));
-  else publishState('race', Object.assign(base, {type:'race', startAt:Date.now()+4500}));
+  else publishState('race', Object.assign(base, {type:'race', startAt:Date.now()+4500, rev: s.rev == null ? 1 : s.rev|0}));
 }
 function currentWinnerNames(){
   if(!state) return [];
   if(state.type === 'box') return boxPlanFor(state).winnersByPrize.map(i=>state.names[i]);
-  const sm = simulate(state.names.length, state.seed);
+  const sm = simulate(state.names.length, state.seed, revOf(state));
   return sm.order.slice(0, Math.min(state.winners, state.names.length)).map(i=>state.names[i]);
 }
 function drivenBox(){
@@ -1049,10 +1106,13 @@ function startViewer(code){
   $('#vTitle').textContent = EVENT_TITLE;
   guestName = (lsGet('hr_name') || '').trim();
   const hi = ()=>{ presenceAdd(roomSeen, {id:myId, n:guestName}); if(net.connected()) net.publish(room, 'hi', {id:myId, n:guestName}, false); };
-  net.onHi = (m) => { presenceAdd(roomSeen, m); };
+  const onJoin = (n, id) => { if(id !== myId) chatSys('👋 ' + (n || '관중') + '님이 들어왔어요'); };
+  const onLeave = (n, id) => { if(id !== myId) chatSys('🚪 ' + (n || '관중') + '님이 나갔어요'); };
+  net.onHi = (m) => { presenceAdd(roomSeen, m, onJoin, onLeave); };
   const showCount = ()=>{
-    const names = presenceList(roomSeen);
+    const names = presenceList(roomSeen, onLeave);
     for(const e of document.querySelectorAll('.vcount')){ e.textContent = '👀 ' + names.length + '명'; e.title = names.join(', '); }
+    renderPeople(names);
     const w = $('#vHostWho'); if(w) w.textContent = '👀 지금 ' + names.length + '명 접속 중 · ' + names.join(', ');
   };
   setInterval(showCount, 1000);
@@ -1100,7 +1160,7 @@ function startViewer(code){
     $('#vStart').onclick = ()=>{
       if(!state || !state.names || state.names.length < 2) return;
       const g = state.game === 'box' ? 'box' : 'race';
-      launchGame(g, {names:state.names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value});
+      launchGame(g, {names:state.names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value, rev:+$('#vRev').value});
     };
     $('#vAdmin').onclick = ()=>{ location.hash = 'admin'; };
     $('#againBtn').onclick = ()=>{ $('#results').classList.add('hidden'); $('#vStart').onclick(); };
@@ -1139,9 +1199,41 @@ function renderLobby(){
   $('#vListCard').classList.toggle('hidden', !state.names.length);
   renderHostCard();
 }
+function renderPeople(names, groups){
+  const sorted = names.slice().sort((a,b)=>a.localeCompare(b,'ko'));
+  const bar = $('#vWho');
+  if(bar){
+    bar.innerHTML = '';
+    const lead = document.createElement('span'); lead.className = 'lead'; lead.textContent = '👀 접속 중 ' + names.length + '명'; bar.appendChild(lead);
+    for(const n of sorted){ const c = document.createElement('span'); c.textContent = n; bar.appendChild(c); }
+  }
+  const cp = $('#chatPeople');
+  if(cp){
+    cp.innerHTML = '';
+    const segs = groups || [['접속 중', sorted]];
+    segs.forEach(([label, list], k)=>{
+      if(k) cp.appendChild(document.createTextNode('  ·  '));
+      const b = document.createElement('b'); b.textContent = '👀 ' + label + ' ' + list.length + '명 '; cp.appendChild(b);
+      cp.appendChild(document.createTextNode(list.join(', ')));
+    });
+  }
+  const pop = $('#whoPop');
+  if(pop && !pop.classList.contains('hidden')) fillWhoPop(sorted);
+  window._people = sorted;
+}
+function fillWhoPop(list){
+  const pop = $('#whoPop'); pop.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = '👀 지금 접속 중 ' + list.length + '명'; pop.appendChild(b);
+  pop.appendChild(document.createTextNode(list.join(', ') || '아직 아무도 없어요'));
+}
+document.addEventListener('click', e=>{
+  const pop = $('#whoPop');
+  if(e.target.closest && e.target.closest('.vcount')){ if(pop.classList.contains('hidden')){ fillWhoPop(window._people || []); pop.classList.remove('hidden'); } else pop.classList.add('hidden'); return; }
+  if(!e.target.closest || !e.target.closest('#whoPop')) pop.classList.add('hidden');
+});
 function roomLobby(names){
   const g = state.game === 'box' ? 'box' : 'race';
-  publishState(g, {type:'lobby', names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value || state.dur});
+  publishState(g, {type:'lobby', names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value || state.dur, rev:+$('#vRev').value});
 }
 function renderHostCard(){
   const c = $('#vHost');
@@ -1153,6 +1245,8 @@ function renderHostCard(){
   $('#vStart').textContent = g === 'box' ? '🎁 선물상자 열기 시작!' : '🏁 경마 출발!';
   $('#vStart').disabled = !ok;
   const curDur = +$('#vDur').value, want = state && state.dur ? +state.dur : DUR_DEF[g];
+  $('#vRevWrap').classList.toggle('hidden', g !== 'race');
+  if(!$('#vRev').options.length || (state && state.type === 'lobby' && state.rev != null && +$('#vRev').value !== +state.rev && document.activeElement !== $('#vRev'))) fillRev($('#vRev'), state && state.rev != null ? state.rev : 1);
   if($('#vDur').dataset.g !== g || (state && state.type === 'lobby' && state.dur && curDur !== want && document.activeElement !== $('#vDur'))){ fillDur($('#vDur'), g, want); $('#vDur').dataset.g = g; }
   $('#vHostInfo').textContent = ok ? '이 화면에서 시작하면 들어와 있는 모든 관중 화면에서 동시에 시작돼요. 방장님도 관중처럼 같이 보면 돼요!'
     : '관리 화면에서 명단(2명 이상)을 먼저 넣어 주세요. 관리 화면이 이 게임방 번호로 열려 있어야 해요.';
@@ -1282,7 +1376,7 @@ function showWinners(rows, title, cap, celebrate){
     d.className = 'rk' + (k===0?' r1':'') + (r.name===myName?' me':'');
     d.style.animationDelay = (0.25 + (N-1-k)*0.4)+'s';
     const m = document.createElement('div'); m.className='m'; m.textContent = r.medal;
-    if(r.medal.length > 2){ m.style.fontSize='16px'; m.style.fontWeight='800'; }
+    if(/\d/.test(r.medal)){ m.style.fontSize='16px'; m.style.fontWeight='800'; m.style.whiteSpace='nowrap'; }
     const nm = document.createElement('div'); nm.className='n'; nm.textContent = r.name;
     d.append(m, nm);
     if(r.sub){ const tt = document.createElement('div'); tt.className='t'; tt.textContent = r.sub; d.append(tt); }
@@ -1303,7 +1397,7 @@ let sim = null, simKey = '', rafOn = false, W = 0, H = 0, laneH = 24, dpr = 1, l
 
 function enterRace(){
   const key = state.seed + ':' + state.names.length;
-  if(key !== simKey){ sim = simulate(state.names.length, state.seed); sim.k = raceK(state, sim); simKey = key; resultsDismissed = false; resultsShownFor=''; $('#results').classList.add('hidden'); stopConfetti(); }
+  if(key !== simKey){ sim = simulate(state.names.length, state.seed, revOf(state)); sim.k = raceK(state, sim); simKey = key; resultsDismissed = false; resultsShownFor=''; $('#results').classList.add('hidden'); stopConfetti(); }
   refreshMe();
   bRaf = false;
   $('#raceTitle').textContent = state.title || EVENT_TITLE;
@@ -1360,6 +1454,31 @@ function fitName(s, maxW){
 }
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 
+// 부스터: 말 꼬리 뒤로 불을 뿜음 (모든 화면에서 같은 모양이 되도록 시간 기반)
+function drawFlame(x, y, h, tk, i){
+  ctx.save();
+  const n = 6;
+  for(let k=n-1;k>=0;k--){
+    const f = (Math.sin(tk*0.85 + k*1.9 + i*0.7) + 1)/2, g2 = (Math.sin(tk*1.3 + k*2.7 + i) + 1)/2;
+    const cx = x - k*h*0.34 - f*h*0.12;
+    const cy = y + h*0.06 + (g2-0.5)*h*0.16;
+    const r = h*(0.36 - k*0.045)*(0.8 + 0.4*f);
+    if(r <= 0) continue;
+    const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, r*1.5);
+    gr.addColorStop(0, k < 2 ? 'rgba(255,250,210,0.95)' : 'rgba(255,214,90,0.9)');
+    gr.addColorStop(0.45, 'rgba(255,140,30,0.85)');
+    gr.addColorStop(1, 'rgba(232,60,50,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.ellipse(cx, cy, r*1.6, r, 0, 0, Math.PI*2); ctx.fill();
+  }
+  // 튀는 불똥
+  for(let k=0;k<3;k++){
+    const ph = ((tk*0.07 + k/3 + i*0.13) % 1);
+    ctx.fillStyle = 'rgba(255,170,40,' + (1-ph).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(x - h*0.4 - ph*h*2.2, y - h*0.1 + Math.sin(ph*9 + k)*h*0.22, Math.max(1, h*0.07*(1-ph)), 0, Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
 function drawHorse(x, y, h, i, phase, ev, fallK){
   const s = h/24;
   ctx.save();
@@ -1427,6 +1546,8 @@ function draw(t){
     if(me){ ctx.fillStyle = 'rgba(232,113,134,.22)'; ctx.fillRect(nameW, i*laneH, W-nameW, laneH); }
     ctx.fillStyle = 'rgba(65,64,66,.14)';
     ctx.beginPath(); ctx.ellipse(x - horseLen*0.5, y + laneH*0.38, horseLen*0.45, laneH*0.12, 0, 0, Math.PI*2); ctx.fill();
+    const e = t > 0 ? evAt(i, tk) : null, ev = e ? e[2] : 0;
+    if(ev === 1) drawFlame(x - horseLen*0.92, y, laneH, tk, i);   // 불꽃은 이름표 아래에
     ctx.font = '800 '+tagFs+'px Paperlogy,"Noto Sans KR",sans-serif';
     const label = fitName(state.names[i], 92);
     const tw = ctx.measureText(label).width + 12, th = Math.min(laneH-3, tagFs+6);
@@ -1439,12 +1560,11 @@ function draw(t){
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(label, tl + 6, y + 0.5);
     }
-    const e = t > 0 ? evAt(i, tk) : null, ev = e ? e[2] : 0;
     const fallK = ev === 3 ? (tk - e[0]) / (e[1] - e[0]) : 0;
     drawHorse(x, y, laneH, i, p*190 + i, ev, fallK);
     if(ev){
       ctx.font = Math.round(laneH*0.62)+'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      if(ev === 1) ctx.fillText('🔥', x - horseLen*0.55, y - laneH*0.42);
+      if(ev === 1){}
       else if(ev === 2) ctx.fillText('💫', x - laneH*0.2, y - laneH*0.35);
       else if(ev === 4){
         ctx.fillText('🔄', x - horseLen*0.5, y - laneH*0.4);
@@ -1823,9 +1943,10 @@ function confetti(count){
   const c = $('#confetti'), g = c.getContext('2d');
   c.classList.remove('hidden');
   const d = Math.min(devicePixelRatio||1, 2);
-  c.width = innerWidth*d; c.height = innerHeight*d;
+  const cw = c.clientWidth || innerWidth;
+  c.width = cw*d; c.height = innerHeight*d;
   const cols = [C.pink, C.lpink, C.gray, C.dgray, C.lgray, C.pink];
-  for(let i=0;i<count;i++) cfP.push({x:Math.random()*innerWidth, y:-20-Math.random()*innerHeight*0.5, vx:(Math.random()-.5)*2.2, vy:2+Math.random()*3.5, r:Math.random()*6.28, vr:(Math.random()-.5)*.3, w:6+Math.random()*6, h:3+Math.random()*4, c:cols[i%cols.length]});
+  for(let i=0;i<count;i++) cfP.push({x:Math.random()*cw, y:-20-Math.random()*innerHeight*0.5, vx:(Math.random()-.5)*2.2, vy:2+Math.random()*3.5, r:Math.random()*6.28, vr:(Math.random()-.5)*.3, w:6+Math.random()*6, h:3+Math.random()*4, c:cols[i%cols.length]});
   cfT0 = performance.now();
   if(cfOn) return;
   cfOn = true;
