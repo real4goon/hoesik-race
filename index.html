@@ -229,8 +229,8 @@ body.chat-side #host.wrap{max-width:none}
   <div class="card hostcard" id="enterCard">
     <h2>🎮 게임방 바로 들어가기 <small>방장 모드로 들어가서, 관중과 같은 화면을 보며 그 자리에서 시작해요</small></h2>
     <div class="enter2">
-      <button class="btn go" id="enterRace">🏇 경마 게임방 <span id="enterRaceCode"></span></button>
-      <button class="btn go" id="enterBox">🎁 선물상자 게임방 <span id="enterBoxCode"></span></button>
+      <button class="btn go" id="enterRace">🏇 경마 게임방 <span id="enterRaceCode"></span><span id="enterRaceCount">👀 지금 0명 접속 중</span></button>
+      <button class="btn go" id="enterBox">🎁 선물상자 게임방 <span id="enterBoxCode"></span><span id="enterBoxCount">👀 지금 0명 접속 중</span></button>
     </div>
   </div>
   <div class="adm-grid">
@@ -320,13 +320,14 @@ body.chat-side #host.wrap{max-width:none}
 <section id="lobby" class="wrap hidden">
   <div class="row" style="justify-content:space-between;margin:6px 0 10px">
     <img src="logo.png" class="logo-img" alt="한림대학교성심병원" style="height:26px">
-    <div class="row" style="gap:6px"><span class="pill"><span class="dot" id="vDot"></span><span id="vNet">연결 중…</span></span><button class="btn leavebtn" data-leave>나가기</button></div>
+    <div class="row" style="gap:6px"><span class="pill vcount">👀 0명</span><span class="pill"><span class="dot" id="vDot"></span><span id="vNet">연결 중…</span></span><button class="btn leavebtn" data-leave>나가기</button></div>
   </div>
   <div class="kicker" id="vKicker">입장번호</div>
   <h1 class="title" id="vTitle" style="font-size:clamp(24px,7vw,40px)"></h1>
   <div class="card hostcard hidden" id="vHost">
     <h2>👑 방장 모드 <small id="vHostGame"></small></h2>
-    <div class="muted tiny" id="vHostInfo" style="margin-bottom:12px;line-height:1.6"></div>
+    <div class="muted tiny" id="vHostInfo" style="margin-bottom:8px;line-height:1.6"></div>
+    <div id="vHostWho" style="font-weight:700;color:var(--dgray);font-size:14px;margin-bottom:12px;line-height:1.5"></div>
     <label class="lbl" for="vDur">⏱ 게임 시간 · 10초 단위</label>
     <select id="vDur" style="margin-bottom:12px"></select>
     <button class="btn go block" id="vStart">🏁 출발!</button>
@@ -361,6 +362,7 @@ body.chat-side #host.wrap{max-width:none}
       <img src="logo.png" class="logo-img" alt="">
       <div class="gtitle" id="raceTitle"></div>
       <span class="pill" id="myRank" style="display:none"></span>
+      <span class="pill vcount">👀 0명</span>
       <button class="btn leavebtn" data-leave>나가기</button>
     </div>
     <div id="live"></div>
@@ -375,6 +377,7 @@ body.chat-side #host.wrap{max-width:none}
       <img src="logo.png" class="logo-img" alt="">
       <div class="gtitle" id="boxTitle"></div>
       <span class="pill" id="boxLeft"></span>
+      <span class="pill vcount">👀 0명</span>
       <button class="btn leavebtn" data-leave>나가기</button>
     </div>
     <div id="boxCap"></div>
@@ -667,7 +670,21 @@ function setNet(on, text){
   for(const p of ['h','v']){ const d=$('#'+p+'Dot'), t=$('#'+p+'Net'); if(d){ d.classList.toggle('on', on); t.textContent=text; } }
 }
 
+/* ---------------- 실시간 접속자 ---------------- */
+const HI_EVERY = 5000, HI_TTL = 14000;
+function presenceAdd(map, m){
+  if(!m || !m.id) return;
+  const id = String(m.id).slice(0,40);
+  if(m.bye) map.delete(id); else map.set(id, {ts:Date.now(), n:String(m.n||'').slice(0,20)});
+}
+function presenceList(map){
+  const t = Date.now(), names = [];
+  for(const [id,v] of map){ if(t - v.ts < HI_TTL) names.push(v.n || '(이름 없음)'); else map.delete(id); }
+  return names;
+}
+
 /* ---------------- shared state ---------------- */
+const roomSeen = new Map();
 let role = null, room = null, state = null, clockOffset = 0, myName = null, guestName = '', naming = false;
 const hostHere = lsGet('hr_admin') === '1';   // 0330으로 들어온 기기: 게임방에서도 방장 버튼이 보임
 let hostDetached = null;                         // 관리 화면에서 '나가기'로 빠져나온 게임(seed)
@@ -804,13 +821,12 @@ function startHost(){
 
   // 접속자 수 (게임별)
   const seen = {race:new Map(), box:new Map()};
-  net.onHi = (m, rm) => { const g = gameOfRoom(rm); if(g && m && m.id) seen[g].set(String(m.id).slice(0,40), {ts:Date.now(), n:String(m.n||'').slice(0,20)}); };
+  net.onHi = (m, rm) => { const g = gameOfRoom(rm); if(g) presenceAdd(seen[g], m); };
   setInterval(()=>{
-    const t=Date.now();
     for(const g of ['race','box']){
-      const names = [];
-      for(const [id,v] of seen[g]){ if(t-v.ts<22000) names.push(v.n||'(이름 없음)'); else seen[g].delete(id); }
+      const names = presenceList(seen[g]);
       const el = $(g==='race'?'#vRace':'#vBox'); el.textContent = names.length; el.parentElement.title = names.join(', ');
+      const ec = $(g==='race'?'#enterRaceCount':'#enterBoxCount'); ec.textContent = '👀 지금 ' + names.length + '명 접속 중';
     }
     const st = hostStates[hostGame];
     $('#resumeBtn').classList.toggle('hidden', !(st && st.type !== 'lobby' && inProgress(st)));
@@ -959,7 +975,15 @@ function startViewer(code){
   $('#vKicker').textContent = '입장번호 ' + room;
   $('#vTitle').textContent = EVENT_TITLE;
   guestName = (lsGet('hr_name') || '').trim();
-  const hi = ()=>{ if(net.connected()) net.publish(room, 'hi', {id:myId, n:guestName}, false); };
+  const hi = ()=>{ presenceAdd(roomSeen, {id:myId, n:guestName}); if(net.connected()) net.publish(room, 'hi', {id:myId, n:guestName}, false); };
+  net.onHi = (m) => { presenceAdd(roomSeen, m); };
+  const showCount = ()=>{
+    const names = presenceList(roomSeen);
+    for(const e of document.querySelectorAll('.vcount')){ e.textContent = '👀 ' + names.length + '명'; e.title = names.join(', '); }
+    const w = $('#vHostWho'); if(w) w.textContent = '👀 지금 ' + names.length + '명 접속 중 · ' + names.join(', ');
+  };
+  setInterval(showCount, 1000);
+  addEventListener('pagehide', ()=>{ try{ net.publish(room, 'hi', {id:myId, bye:1}, false); }catch(e){} });
   const setName = n => {
     n = String(n||'').trim().slice(0,20);
     if(!n){ $('#vNameNote').textContent = '이름을 적어 주세요.'; return; }
@@ -997,8 +1021,8 @@ function startViewer(code){
   } else chatEnable(guestName);
   net.onState = onState;
   net.onConnect = hi;
-  net.connect([room], false);
-  setInterval(hi, 8000);
+  net.connect([room], true);
+  setInterval(hi, HI_EVERY);
   if(hostHere){
     $('#vStart').onclick = ()=>{
       if(!state || !state.names || state.names.length < 2) return;
