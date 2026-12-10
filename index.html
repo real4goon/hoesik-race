@@ -319,7 +319,9 @@ body.chat-side #whoPop{right:312px}
         <label class="lbl" for="hDur" style="margin-top:14px">⏱ 게임 시간 · 시작부터 마지막 당첨자가 정해질 때까지</label>
         <select id="hDur"></select>
         <div id="hRevWrap"><label class="lbl" for="hRev" style="margin-top:10px">🔄 역주행 말 수 · 경주 중간에 갑자기 뒤로 달리는 말</label>
-        <select id="hRev"></select></div>
+        <select id="hRev"></select>
+        <label class="lbl" for="hDance" style="margin-top:10px">💃 춤추는 말 수 · 달리다 갑자기 멈춰서 춤추는 말</label>
+        <select id="hDance"></select></div>
         <button class="btn go block" id="startBtn" style="margin-top:12px">🏁 출발!</button>
         <button class="btn primary block hidden" id="resumeBtn" style="margin-top:8px">▶ 진행 중인 게임 화면 보기</button>
         <button class="btn block" id="enterRoomBtn" style="margin-top:8px">🎮 이 게임방에 방장으로 들어가기</button>
@@ -360,7 +362,9 @@ body.chat-side #whoPop{right:312px}
     <label class="lbl" for="vDur">⏱ 게임 시간 · 10초 단위</label>
     <select id="vDur" style="margin-bottom:12px"></select>
     <div id="vRevWrap"><label class="lbl" for="vRev">🔄 역주행 말 수</label>
-    <select id="vRev" style="margin-bottom:12px"></select></div>
+    <select id="vRev" style="margin-bottom:12px"></select>
+    <label class="lbl" for="vDance">💃 춤추는 말 수</label>
+    <select id="vDance" style="margin-bottom:12px"></select></div>
     <button class="btn go block" id="vStart">🏁 출발!</button>
     <div class="row wrapr" style="margin-top:10px;justify-content:space-between">
       <span class="muted tiny">명단·상품은 관리 화면에서 바꿔요</span>
@@ -484,6 +488,8 @@ const FALL_PROB = 0.10;   // 경마: 넘어질 확률 (말마다)
 const FALL_SEC = 2.2;     // 넘어져서 멈춰 있는 시간(초)
 const RAGE_SEC = 3.2;
 const REV_SEC = 2.0;      // 역주행 시간(초) · 경주마다 1마리
+const DANCE_SEC = 2.6;    // 춤추는 시간(초)
+const DANCE_RAGE_SEC = 4.3; // 춤 끝나고 분노의 질주(초) — 5등 안에 들 확률이 다른 말과 같아지도록
 const REV_RAGE_SEC = 5.0; // 역주행 뒤 분노의 질주(초) — 5등 안에 들 확률이 다른 말과 같아지도록
 const GAMES = {race:{icon:'🏇', name:'경마 게임'}, box:{icon:'🎁', name:'선물상자'}};
 const LETTERS = [
@@ -529,7 +535,7 @@ function parsePrizes(text){ return text.split(/[,\n]+/).map(s=>s.trim().slice(0,
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
 /* ---------------- race simulation (deterministic) ---------------- */
-function simulate(n, seed, revCount){
+function simulate(n, seed, revCount, danceCount){
   const rnd = mulberry32(seed);
   const base = 1/22;
   const R = [];
@@ -545,6 +551,13 @@ function simulate(n, seed, revCount){
     let ri = Math.floor(rnd()*n), at = 0.25 + rnd()*0.35;
     while(R[ri].revAt) ri = (ri + 1) % n;
     R[ri].revAt = at;
+  }
+  // 춤추는 말: 방장이 정한 수만큼 20~70% 지점에서 갑자기 멈춰 춤을 춤 (역주행 말과 겹치지 않게)
+  const danceN = Math.max(0, Math.min(danceCount|0, n - revN));
+  for(let k=0;k<danceN;k++){
+    let di = Math.floor(rnd()*n), at = 0.2 + rnd()*0.5;
+    while(R[di].revAt || R[di].danceAt) di = (di + 1) % n;
+    R[di].danceAt = at;
   }
   const pos = R.map(()=>[0]);
   const events = R.map(()=>[]);
@@ -563,12 +576,22 @@ function simulate(n, seed, revCount){
         r.ev = 1; r.evEnd = tick + Math.floor(HZ*RAGE_SEC); r.spd = base*0.8;
         events[i].push([tick, r.evEnd, 1]);
       }
+      if(r.ev === 5 && tick >= r.evEnd){
+        // 춤 끝! 늦은 만큼 분노의 질주
+        r.ev = 1; r.evEnd = tick + Math.floor(HZ*DANCE_RAGE_SEC); r.spd = base*0.6;
+        events[i].push([tick, r.evEnd, 1]);
+      }
       if(r.ev === 4 && tick >= r.evEnd){
         // 정신 차리고 다시 앞으로, 분노의 질주!
         r.ev = 1; r.evEnd = tick + Math.floor(HZ*REV_RAGE_SEC); r.spd = base*0.6;
         events[i].push([tick, r.evEnd, 1]);
       }
       if(r.ev && tick >= r.evEnd) r.ev = 0;
+      if(r.danceAt && r.ev !== 3 && r.ev !== 4 && r.pos >= r.danceAt){
+        r.danceAt = 0; r.ev = 5; r.evEnd = tick + Math.floor(HZ*DANCE_SEC); r.spd = 0;
+        events[i].push([tick, r.evEnd, 5]);
+      }
+      if(r.ev === 5){ r.spd = 0; pos[i].push(r.pos); continue; }
       if(r.revAt && r.ev !== 3 && r.pos >= r.revAt){
         r.revAt = 0; r.ev = 4; r.evEnd = tick + Math.floor(HZ*REV_SEC);
         events[i].push([tick, r.evEnd, 4]);
@@ -656,8 +679,10 @@ function boxPlanFor(s){
   return bPlanCache.plan;
 }
 
+function danceOf(st){ return st.dance == null ? 1 : Math.max(0, Math.min(REV_MAX, st.dance|0)); }
 function revOf(st){ return st.rev == null ? 1 : Math.max(0, Math.min(REV_MAX, st.rev|0)); }
 const REV_MAX = 5;
+function fillCount(sel, val){ fillRev(sel, val); }
 function fillRev(sel, val){
   sel.innerHTML = '';
   for(let v=0; v<=REV_MAX; v++){ const o = document.createElement('option'); o.value = v; o.textContent = v === 0 ? '없음' : v + '마리' + (v===1 ? ' (기본)' : ''); sel.appendChild(o); }
@@ -834,6 +859,7 @@ function startHost(){
   if(!cfg.dur || typeof cfg.dur !== 'object') cfg.dur = Object.assign({}, DUR_DEF);
   if(!cfg.rosters || typeof cfg.rosters !== 'object') cfg.rosters = {};
   if(cfg.rev == null) cfg.rev = 1;
+  if(cfg.dance == null) cfg.dance = 1;
   hostGame = cfg.game === 'box' ? 'box' : 'race';
   lsSet(CFG_KEY, JSON.stringify(cfg));
   show('host');
@@ -847,6 +873,7 @@ function startHost(){
   const changed = ()=>{ updateCount(); saveHost(); clearTimeout(deb); deb = setTimeout(()=>publishLobbyIdle(), 700); };
   for(const id of ['#hNames','#hTitle','#hPrizes']) $(id).addEventListener('input', changed);
   $('#hDecoy').addEventListener('change', changed);
+  $('#hDance').addEventListener('change', ()=>{ cfg.dance = +$('#hDance').value; cfg.updatedAt = Date.now(); saveHost(); publishCfg(); publishLobbyIdle(); });
   $('#hRev').addEventListener('change', ()=>{ cfg.rev = +$('#hRev').value; cfg.updatedAt = Date.now(); saveHost(); publishCfg(); publishLobbyIdle(); });
   $('#hDur').addEventListener('change', ()=>{ cfg.dur[hostGame] = +$('#hDur').value; cfg.updatedAt = Date.now(); saveHost(); publishCfg(); publishLobbyIdle(); });
   const setGame = g => { hostGame = g; state = hostStates[g]; saveHost(); renderGameTab(); };
@@ -966,7 +993,7 @@ function startHost(){
       cfg.codes = {race:m.codes.race, box:m.codes.box}; cfg.codesAt = mc;
     } else if(mc < lc) mine = true;
     if(mu > lu){
-      for(const k of ['names','prizes','title','decoy','dur','rosters','rev']) if(m[k] != null) cfg[k] = m[k];
+      for(const k of ['names','prizes','title','decoy','dur','rosters','rev','dance']) if(m[k] != null) cfg[k] = m[k];
       cfg.updatedAt = mu;
       if(document.activeElement !== $('#hNames')) $('#hNames').value = cfg.names;
       if(document.activeElement !== $('#hPrizes')) $('#hPrizes').value = cfg.prizes;
@@ -988,7 +1015,7 @@ function startHost(){
 }
 function publishCfg(){
   if(!net.cfgRoom) return;
-  const m = {names:cfg.names, prizes:cfg.prizes, title:cfg.title, decoy:cfg.decoy, codes:cfg.codes, dur:cfg.dur, rosters:cfg.rosters, rev:cfg.rev, updatedAt: cfg.updatedAt||0, codesAt: cfg.codesAt||0};
+  const m = {names:cfg.names, prizes:cfg.prizes, title:cfg.title, decoy:cfg.decoy, codes:cfg.codes, dur:cfg.dur, rosters:cfg.rosters, rev:cfg.rev, dance:cfg.dance, updatedAt: cfg.updatedAt||0, codesAt: cfg.codesAt||0};
   net.publish(net.cfgRoom, 'state', m, true);
   syncNote('이 기기 설정을 공유했어요');
 }
@@ -1018,7 +1045,7 @@ function renderGameTab(){
   $('#tabBox').classList.toggle('on', hostGame==='box');
   $('#startBtn').textContent = hostGame==='box' ? '🎁 선물상자 열기 시작!' : '🏁 경마 출발!';
   fillDur($('#hDur'), hostGame, cfg.dur[hostGame]);
-  fillRev($('#hRev'), cfg.rev); $('#hRevWrap').classList.toggle('hidden', hostGame !== 'race');
+  fillRev($('#hRev'), cfg.rev); fillRev($('#hDance'), cfg.dance); $('#hRevWrap').classList.toggle('hidden', hostGame !== 'race');
   $('#hCode').textContent = roomOf(hostGame);
   const l = location.origin + location.pathname + '#' + roomOf(hostGame);
   $('#hLink').textContent = l;
@@ -1052,7 +1079,7 @@ function roomPublish(msg){
   state = msg; applyState();
 }
 function publishState(game, msg){ if(role === 'host') hostPublish(game, msg); else { msg.game = game; roomPublish(msg); } }
-function publishLobby(game){ const s = hostSettings(); hostPublish(game, {type:'lobby', names:s.names, prizes:s.prizes, winners:s.winners, title:s.title, decoy:s.decoy, dur:cfg.dur[game], rev:cfg.rev}); }
+function publishLobby(game){ const s = hostSettings(); hostPublish(game, {type:'lobby', names:s.names, prizes:s.prizes, winners:s.winners, title:s.title, decoy:s.decoy, dur:cfg.dur[game], rev:cfg.rev, dance:cfg.dance}); }
 function publishLobbyIdle(){ for(const g of ['race','box']){ const st = hostStates[g]; if(!st || st.type==='lobby' || !inProgress(st)) publishLobby(g); } }
 function backToAdmin(){ const g = state && state.type==='box' ? 'box' : state && state.type==='race' ? 'race' : hostGame; hostGame = g; renderGameTab(); publishLobby(g); }
 function startGame(game){
@@ -1061,18 +1088,18 @@ function startGame(game){
   if(s.names.length < 2){ err.textContent='참가자를 2명 이상 넣어 주세요.'; err.classList.remove('hidden'); $('#results').classList.add('hidden'); show('host'); return; }
   err.classList.add('hidden');
   hostGame = game; saveHost(); renderGameTab(); hostDetached = null;
-  s.dur = cfg.dur[game]; s.rev = cfg.rev;
+  s.dur = cfg.dur[game]; s.rev = cfg.rev; s.dance = cfg.dance;
   launchGame(game, s);
 }
 function launchGame(game, s){
   const base = {names:s.names, prizes:s.prizes, winners:Math.min(s.winners, s.names.length), title:s.title, seed:rand32(), dur: DUR_OPTS[game].includes(+s.dur) ? +s.dur : DUR_DEF[game]};
   if(game === 'box') publishState('box', Object.assign(base, {type:'box', decoy:s.decoy|0, step:0, stepAt:Date.now()+4500, auto:true}));
-  else publishState('race', Object.assign(base, {type:'race', startAt:Date.now()+4500, rev: s.rev == null ? 1 : s.rev|0}));
+  else publishState('race', Object.assign(base, {type:'race', startAt:Date.now()+4500, rev: s.rev == null ? 1 : s.rev|0, dance: s.dance == null ? 1 : s.dance|0}));
 }
 function currentWinnerNames(){
   if(!state) return [];
   if(state.type === 'box') return boxPlanFor(state).winnersByPrize.map(i=>state.names[i]);
-  const sm = simulate(state.names.length, state.seed, revOf(state));
+  const sm = simulate(state.names.length, state.seed, revOf(state), danceOf(state));
   return sm.order.slice(0, Math.min(state.winners, state.names.length)).map(i=>state.names[i]);
 }
 function drivenBox(){
@@ -1160,7 +1187,7 @@ function startViewer(code){
     $('#vStart').onclick = ()=>{
       if(!state || !state.names || state.names.length < 2) return;
       const g = state.game === 'box' ? 'box' : 'race';
-      launchGame(g, {names:state.names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value, rev:+$('#vRev').value});
+      launchGame(g, {names:state.names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value, rev:+$('#vRev').value, dance:+$('#vDance').value});
     };
     $('#vAdmin').onclick = ()=>{ location.hash = 'admin'; };
     $('#againBtn').onclick = ()=>{ $('#results').classList.add('hidden'); $('#vStart').onclick(); };
@@ -1233,7 +1260,7 @@ document.addEventListener('click', e=>{
 });
 function roomLobby(names){
   const g = state.game === 'box' ? 'box' : 'race';
-  publishState(g, {type:'lobby', names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value || state.dur, rev:+$('#vRev').value});
+  publishState(g, {type:'lobby', names, prizes:state.prizes, winners:state.prizes.length, title:state.title, decoy:state.decoy|0, dur:+$('#vDur').value || state.dur, rev:+$('#vRev').value, dance:+$('#vDance').value});
 }
 function renderHostCard(){
   const c = $('#vHost');
@@ -1247,6 +1274,7 @@ function renderHostCard(){
   const curDur = +$('#vDur').value, want = state && state.dur ? +state.dur : DUR_DEF[g];
   $('#vRevWrap').classList.toggle('hidden', g !== 'race');
   if(!$('#vRev').options.length || (state && state.type === 'lobby' && state.rev != null && +$('#vRev').value !== +state.rev && document.activeElement !== $('#vRev'))) fillRev($('#vRev'), state && state.rev != null ? state.rev : 1);
+  if(!$('#vDance').options.length || (state && state.type === 'lobby' && state.dance != null && +$('#vDance').value !== +state.dance && document.activeElement !== $('#vDance'))) fillRev($('#vDance'), state && state.dance != null ? state.dance : 1);
   if($('#vDur').dataset.g !== g || (state && state.type === 'lobby' && state.dur && curDur !== want && document.activeElement !== $('#vDur'))){ fillDur($('#vDur'), g, want); $('#vDur').dataset.g = g; }
   $('#vHostInfo').textContent = ok ? '이 화면에서 시작하면 들어와 있는 모든 관중 화면에서 동시에 시작돼요. 방장님도 관중처럼 같이 보면 돼요!'
     : '관리 화면에서 명단(2명 이상)을 먼저 넣어 주세요. 관리 화면이 이 게임방 번호로 열려 있어야 해요.';
@@ -1397,7 +1425,7 @@ let sim = null, simKey = '', rafOn = false, W = 0, H = 0, laneH = 24, dpr = 1, l
 
 function enterRace(){
   const key = state.seed + ':' + state.names.length;
-  if(key !== simKey){ sim = simulate(state.names.length, state.seed, revOf(state)); sim.k = raceK(state, sim); simKey = key; resultsDismissed = false; resultsShownFor=''; $('#results').classList.add('hidden'); stopConfetti(); }
+  if(key !== simKey){ sim = simulate(state.names.length, state.seed, revOf(state), danceOf(state)); sim.k = raceK(state, sim); simKey = key; resultsDismissed = false; resultsShownFor=''; $('#results').classList.add('hidden'); stopConfetti(); }
   refreshMe();
   bRaf = false;
   $('#raceTitle').textContent = state.title || EVENT_TITLE;
@@ -1486,6 +1514,14 @@ function drawHorse(x, y, h, i, phase, ev, fallK){
   ctx.scale(s, s);
   if(ev === 2) ctx.rotate(Math.sin(phase*2)*0.12);
   if(ev === 4){ ctx.translate(-14, 0); ctx.scale(-1, 1); ctx.translate(14, 0); }
+  if(ev === 5){
+    // 💃 댄스: 통통 뛰며 좌우로 흔들고, 박자마다 방향을 바꿈
+    const d = fallK, beat = Math.floor(d / 7.5);
+    ctx.translate(-14, 6 - Math.abs(Math.sin(d * 0.42)) * 7);
+    ctx.rotate(Math.sin(d * 0.42) * 0.28);
+    if(beat % 2) ctx.scale(-1, 1);
+    ctx.translate(14, -6);
+  }
   if(ev === 3){
     // 앞으로 고꾸라졌다가(0~20%) 누워 있다가 마지막 20%에 다시 일어남
     const k = fallK < 0.2 ? fallK/0.2 : fallK > 0.8 ? (1-fallK)/0.2 : 1;
@@ -1560,12 +1596,18 @@ function draw(t){
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(label, tl + 6, y + 0.5);
     }
-    const fallK = ev === 3 ? (tk - e[0]) / (e[1] - e[0]) : 0;
+    const fallK = ev === 3 ? (tk - e[0]) / (e[1] - e[0]) : ev === 5 ? (tk - e[0]) : 0;
     drawHorse(x, y, laneH, i, p*190 + i, ev, fallK);
     if(ev){
       ctx.font = Math.round(laneH*0.62)+'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if(ev === 1){}
       else if(ev === 2) ctx.fillText('💫', x - laneH*0.2, y - laneH*0.35);
+      else if(ev === 5){
+        const d = fallK;
+        ctx.fillText((Math.floor(d/7.5) % 2) ? '🎶' : '🎵', x - horseLen*0.3 + Math.sin(d*0.3)*laneH*0.4, y - laneH*0.55 - (d % 15)*0.6);
+        ctx.font = '800 '+Math.max(10, Math.round(laneH*0.5))+'px Paperlogy,"Noto Sans KR",sans-serif';
+        ctx.fillStyle = C.pink; ctx.fillText('💃 춤춤!', x + laneH*1.3, y);
+      }
       else if(ev === 4){
         ctx.fillText('🔄', x - horseLen*0.5, y - laneH*0.4);
         ctx.font = '800 '+Math.max(10, Math.round(laneH*0.5))+'px Paperlogy,"Noto Sans KR",sans-serif';
@@ -1612,13 +1654,14 @@ let fallSeen = {};
 function announceFalls(t){
   const tk = t*HZ;
   for(let i=0;i<sim.events.length;i++) for(const e of sim.events[i]){
-    if(e[2] !== 3 && e[2] !== 4) continue;
+    if(e[2] !== 3 && e[2] !== 4 && e[2] !== 5) continue;
     const key = simKey+':'+i+':'+e[0];
     if(fallSeen[key] || tk < e[0]) continue;
     fallSeen[key] = 1;
     if(tk - e[0] > HZ*1.0) continue;            // 늦게 들어온 화면에서는 지난 일은 생략
     const f = $('#raceFlash');
-    if(e[2] === 4){ f.textContent = '🔄 역주행! ' + state.names[i] + ' 거꾸로 달려요!'; sfx.rev(); sfx.neigh(0.5); }
+    if(e[2] === 5){ f.textContent = '💃 ' + state.names[i] + ' 갑자기 춤을 춰요! 지금 그럴 때가 아닌데…'; sfx.dance(); }
+    else if(e[2] === 4){ f.textContent = '🔄 역주행! ' + state.names[i] + ' 거꾸로 달려요!'; sfx.rev(); sfx.neigh(0.5); }
     else { f.textContent = '💥 꽈당! ' + state.names[i] + ' 넘어졌어요!'; sfx.bonk(); }
     f.classList.remove('hidden'); f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
     clearTimeout(f._t); f._t = setTimeout(()=>f.classList.add('hidden'), 2400);
@@ -1885,6 +1928,17 @@ const sfx = {
     o.connect(bp); o.connect(bp2); bp.connect(g); bp2.connect(g); g.connect(SND.master);
     o.start(t); lfo.start(t); o.stop(t + d + 0.05); lfo.stop(t + d + 0.05);
     noise(t - c.currentTime + d*0.75, 0.35, 0.05, 900, 'bandpass');   // 푸르르 콧바람
+  },
+  dance(){
+    // 쿵짝 쿵짝 짧은 댄스 리듬 (약 2.4초)
+    const b = 0.15, mel = [72,0,76,74,72,0,79,0,77,76,74,0,72,74,76,0];
+    for(let k=0;k<16;k++){
+      const a = k*b;
+      if(k % 4 === 0) tone(65, a, 0.18, 'sine', 0.3, 40);
+      if(k % 4 === 2) noise(a, 0.08, 0.12, 2000);
+      if(k % 2 === 1) noise(a, 0.03, 0.05, 8000);
+      if(mel[k]) tone(midi(mel[k]), a, b*0.9, 'square', 0.06);
+    }
   },
   ding(){ tone(1568, 0, 0.18, 'triangle', 0.14); tone(2093, 0.07, 0.3, 'triangle', 0.11); },
   tada(){ [67,72,76,79].forEach((m,i)=>tone(midi(m), i*0.09, 0.16, 'square', 0.09)); [72,76,79,84].forEach(m=>tone(midi(m), 0.38, 0.9, 'triangle', 0.08)); noise(0.38, 0.5, 0.08, 5000); },
