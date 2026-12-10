@@ -1661,7 +1661,7 @@ function announceFalls(t){
     if(tk - e[0] > HZ*1.0) continue;            // 늦게 들어온 화면에서는 지난 일은 생략
     const f = $('#raceFlash');
     if(e[2] === 5){ f.textContent = '💃 ' + state.names[i] + ' 갑자기 춤을 춰요! 지금 그럴 때가 아닌데…'; sfx.dance(); }
-    else if(e[2] === 4){ f.textContent = '🔄 역주행! ' + state.names[i] + ' 거꾸로 달려요!'; sfx.rev(); sfx.neigh(0.5); }
+    else if(e[2] === 4){ f.textContent = '🔄 역주행! ' + state.names[i] + ' 거꾸로 달려요!'; sfx.rev(); }
     else { f.textContent = '💥 꽈당! ' + state.names[i] + ' 넘어졌어요!'; sfx.bonk(); }
     f.classList.remove('hidden'); f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
     clearTimeout(f._t); f._t = setTimeout(()=>f.classList.add('hidden'), 2400);
@@ -1690,7 +1690,7 @@ function frame(){
   let cdTxt = '';
   if(tReal < -3) cdTxt = 'wait'; else if(tReal < 0) cdTxt = String(Math.ceil(-tReal)); else if(tReal < 0.9) cdTxt = 'GO';
   if(cdTxt !== lastCd){
-    if(/^[123]$/.test(cdTxt)) sfx.tick(); else if(cdTxt === 'GO'){ sfx.gun(); sfx.neigh(0.35); }
+    if(/^[123]$/.test(cdTxt)) sfx.tick(); else if(cdTxt === 'GO'){ sfx.gun(); }
     lastCd = cdTxt;
     if(!cdTxt) cd.classList.add('hidden');
     else {
@@ -1974,7 +1974,6 @@ function bgmTick(){
       // 드그닥 드그닥: 네 박자 중 세 번 빠르게 + 쉼
       sfx.hoof(at, 0.8); sfx.hoof(at + e8*0.38, 0.6); sfx.hoof(at + e8*0.76, 1.0);
     }
-    if(SND.bgmMode === 'race' && st > 0 && st % 64 === 0) sfx.neigh(at);
     SND.bgmNext += e8; SND.bgmStep++;
   }
 }
