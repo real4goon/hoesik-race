@@ -121,6 +121,10 @@ body.chat-side #raceFlash{left:calc(50% - 150px)}
 .leavebtn{padding:6px 10px;font-size:13px;font-weight:700;color:var(--gray)}
 .hostcard{border:2px solid var(--pink);background:var(--lpink)}
 .hostcard h2{color:var(--pink)}
+.enter2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.enter2 .btn{font-size:18px;padding:16px 10px;white-space:normal;line-height:1.35}
+.enter2 .btn span{display:block;font-size:14px;font-weight:700;opacity:.9;letter-spacing:2px}
+@media (max-width:520px){.enter2{grid-template-columns:1fr}}
 #leaveModal{position:fixed;inset:0;background:rgba(65,64,66,.55);z-index:30;display:flex;align-items:center;justify-content:center;padding:20px}
 #leaveModal .lm{background:#fff;border-radius:12px;padding:22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.2)}
 #leaveModal .lm p{margin:6px 0 18px;line-height:1.6;color:var(--dgray)}
@@ -222,6 +226,13 @@ body.chat-side #host.wrap{max-width:none}
     <button class="btn small" id="logoutBtn">나가기</button>
   </div>
 
+  <div class="card hostcard" id="enterCard">
+    <h2>🎮 게임방 바로 들어가기 <small>방장 모드로 들어가서, 관중과 같은 화면을 보며 그 자리에서 시작해요</small></h2>
+    <div class="enter2">
+      <button class="btn go" id="enterRace">🏇 경마 게임방 <span id="enterRaceCode"></span></button>
+      <button class="btn go" id="enterBox">🎁 선물상자 게임방 <span id="enterBoxCode"></span></button>
+    </div>
+  </div>
   <div class="adm-grid">
     <div>
       <div class="card">
@@ -283,7 +294,7 @@ body.chat-side #host.wrap{max-width:none}
         <select id="hDur"></select>
         <button class="btn go block" id="startBtn" style="margin-top:12px">🏁 출발!</button>
         <button class="btn primary block hidden" id="resumeBtn" style="margin-top:8px">▶ 진행 중인 게임 화면 보기</button>
-        <button class="btn block" id="enterRoomBtn" style="margin-top:8px">🎮 이 게임방에 방장으로 들어가기 (나도 관중처럼 보면서 시작)</button>
+        <button class="btn block" id="enterRoomBtn" style="margin-top:8px">🎮 이 게임방에 방장으로 들어가기</button>
         <div class="err hidden" id="hErr"></div>
         <p class="muted tiny" style="margin:14px 0 0;line-height:1.7" id="hHelp"></p>
       </div>
@@ -321,7 +332,7 @@ body.chat-side #host.wrap{max-width:none}
     <button class="btn go block" id="vStart">🏁 출발!</button>
     <div class="row wrapr" style="margin-top:10px;justify-content:space-between">
       <span class="muted tiny">명단·상품은 관리 화면에서 바꿔요</span>
-      <button class="btn small" id="vAdmin">⚙️ 관리 화면</button>
+      <button class="btn small" id="vAdmin">⚙️ 관리 화면으로</button>
     </div>
   </div>
   <div class="card namecard" id="vNameCard">
@@ -785,6 +796,10 @@ function startHost(){
   $('#bxBack').onclick = backToAdmin;
   setInterval(hostBoxTick, 200);
   $('#enterRoomBtn').onclick = ()=>{ location.hash = roomOf(hostGame); };
+  $('#enterRace').onclick = ()=>{ location.hash = roomOf('race'); };
+  $('#enterBox').onclick = ()=>{ location.hash = roomOf('box'); };
+  $('#enterRaceCode').textContent = '입장번호 ' + cfg.codes.race;
+  $('#enterBoxCode').textContent = '입장번호 ' + cfg.codes.box;
   $('#resumeBtn').onclick = ()=>{ const st = hostStates[hostGame]; if(!st) return; hostDetached = null; state = st; applyState(); };
 
   // 접속자 수 (게임별)
@@ -957,6 +972,11 @@ function startViewer(code){
   renderName(); renderHostCard();
   // 입장 직후 첫 화면: 사용자 이름 만들기 (이 탭에서 한 번만)
   let named = false; try{ named = sessionStorage.getItem('hr_named_'+room) === '1'; }catch(e){}
+  if(hostHere && !named){
+    if(!guestName){ guestName = '방장'; lsSet('hr_name', guestName); }
+    named = true; try{ sessionStorage.setItem('hr_named_'+room, '1'); }catch(e){}
+    renderName();
+  }
   if(!named || !guestName){
     naming = true;
     show('namestep');
